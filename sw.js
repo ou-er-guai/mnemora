@@ -1,7 +1,7 @@
-/* 备忘录 — 离线缓存
+/* Mnemora — 离线缓存
    仅在 HTTPS / localhost 下由 app.js 注册；file:// 与局域网 HTTP 下不会出现。
    修改 index.html / app.css / app.js 后，请把下面的 CACHE 版本号 +1，否则旧缓存不会更新。 */
-var CACHE = 'memo-v4';
+var CACHE = 'memo-v5';
 var ASSETS = [
   './',
   './index.html',

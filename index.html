@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>备忘录</title>
-<meta name="description" content="一个本地存储、可添加到主屏幕的备忘录">
+<title>Mnemora</title>
+<meta name="description" content="Mnemora — 本地存储、可添加到主屏幕的备忘录">
 <meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light">
 <!-- iOS 添加到主屏幕 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="备忘录">
+<meta name="apple-mobile-web-app-title" content="Mnemora">
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./icons/favicon.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./app.css">
+<style id="user-css"></style>
 </head>
 <body>
 
@@ -47,7 +48,7 @@
     <div class="topbar__row">
       <button class="brand" id="brand" type="button" aria-label="打开档案夹">
         <svg class="icon brand__icon"><use href="#i-menu"/></svg>
-        <span>备忘录</span>
+        <span>Mnemora</span>
       </button>
       <div class="topbar__actions">
         <button class="icon-btn" id="btn-settings" type="button" aria-label="设置" title="设置">
@@ -117,7 +118,7 @@
         </div>
       </div>
       <div class="form">
-        <input class="form__title" id="field-title" type="text" placeholder="无标题" autocomplete="off" maxlength="200" aria-label="标题">
+        <textarea class="form__title" id="field-title" rows="1" placeholder="无标题" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="200" aria-label="标题"></textarea>
         <textarea class="form__content" id="field-content" placeholder="点击填写内容" spellcheck="false" aria-label="内容"></textarea>
         <select id="field-folder" hidden aria-label="所属档案夹"></select>
       </div>
@@ -141,6 +142,34 @@
             <button class="stepper__btn" id="btn-font-smaller" type="button" aria-label="缩小字号">−</button>
             <span class="stepper__value" id="font-scale-label">100%</span>
             <button class="stepper__btn" id="btn-font-larger" type="button" aria-label="放大字号">+</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-row__label">标题颜色</span>
+          <div class="color-pick">
+            <input class="color-pick__swatch" id="color-title" type="color" value="#111111" aria-label="标题颜色">
+            <input class="color-pick__hex" id="color-title-hex" type="text" value="#111111" maxlength="7" spellcheck="false" autocomplete="off" aria-label="标题颜色十六进制值">
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-row__label">正文颜色</span>
+          <div class="color-pick">
+            <input class="color-pick__swatch" id="color-body" type="color" value="#111111" aria-label="正文颜色">
+            <input class="color-pick__hex" id="color-body-hex" type="text" value="#111111" maxlength="7" spellcheck="false" autocomplete="off" aria-label="正文颜色十六进制值">
+          </div>
+        </div>
+        <div class="css-block">
+          <button class="css-block__head" id="btn-css-toggle" type="button" aria-expanded="false">
+            <span>自定义 CSS</span>
+            <svg class="icon"><use href="#i-arrow-down"/></svg>
+          </button>
+          <div id="css-body" hidden>
+            <textarea class="css-block__editor" id="css-editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="自定义 CSS 代码"></textarea>
+            <div class="css-block__tools">
+              <button class="btn" id="btn-css-clear" type="button">清空</button>
+              <button class="btn" id="btn-css-default" type="button">恢复默认</button>
+            </div>
+            <p class="css-block__hint">修改即时生效，并随导出 JSON 一起备份。CSS 里的 url() 会发起外部请求，请只填自己写的代码。</p>
           </div>
         </div>
         <h3 class="settings__heading settings__heading--gap">数据备份</h3>

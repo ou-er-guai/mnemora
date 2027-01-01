@@ -1,7 +1,7 @@
 {
-  "name": "备忘录",
-  "short_name": "备忘录",
-  "description": "本地存储、可添加到主屏幕的备忘录，支持档案夹与一键复制内容",
+  "name": "Mnemora",
+  "short_name": "Mnemora",
+  "description": "Mnemora — 本地存储、可添加到主屏幕的备忘录，支持档案夹与一键复制内容",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

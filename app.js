@@ -1,5 +1,5 @@
-/* 备忘录 — 纯前端、无后端
-   默认零第三方请求；只有用户主动添加字体直链时，才会向该直链发起一次字体文件请求。 */
+/* Mnemora — 纯前端、无后端
+   默认零第三方请求；只有用户主动添加字体直链、或在自定义 CSS 里写 url() 时才会发起外部请求。 */
 (function () {
   'use strict';
 
@@ -33,24 +33,12 @@
     return svg;
   }
 
-  /* ---------------- 时间 ---------------- */
+  /* ---------------- 时间 ----------------
+     列表统一显示绝对时间：月/日不补零，时/分补零，24 小时制。 */
   function formatAbs(ts) {
     var d = new Date(ts);
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() +
       ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-  }
-  function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-  function formatRel(ts) {
-    var diff = Date.now() - ts;
-    if (diff < 0) diff = 0;
-    if (diff < 60e3) return '刚刚';
-    if (diff < 3600e3) return Math.floor(diff / 60e3) + ' 分钟前';
-    if (diff < 86400e3) return Math.floor(diff / 3600e3) + ' 小时前';
-    var d = new Date(ts);
-    if (dayKey(new Date(Date.now() - 86400e3)) === dayKey(d)) return '昨天';
-    if (diff < 7 * 86400e3) return Math.floor(diff / 86400e3) + ' 天前';
-    if (d.getFullYear() === new Date().getFullYear()) return pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
   function fileStamp() {
     var d = new Date();
@@ -63,8 +51,35 @@
   var pref = { sortKey: 'updatedAt', sortDir: 'desc', view: 'all', folderPrefs: {} };
   var storageOK = true;
   var FALLBACK_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif';
-  var MIN_SCALE = 0.9, MAX_SCALE = 1.3, SCALE_STEP = 0.05;
-  var fontState = { fonts: [], activeId: null, scale: 1 };
+  var MIN_SCALE = 0.75, MAX_SCALE = 1.3, SCALE_STEP = 0.05;
+  var DEFAULT_TITLE_COLOR = '#111111', DEFAULT_BODY_COLOR = '#111111';
+  var DEFAULT_CSS = [
+    '/* Mnemora 默认美化 · 可自由修改；清空即回到基础样式 */',
+    '',
+    '/* 列表行：轻圆角与柔和按压反馈 */',
+    '.note-item { border-radius: 6px; }',
+    '.note-item:active { background: var(--surface); }',
+    '',
+    '/* 顶栏与返回栏：更轻的分隔线 */',
+    '.topbar, .subbar { border-bottom-color: #f0f0f0; }',
+    '',
+    '/* 按钮、步进器、输入框：统一圆角 */',
+    '.btn, .stepper__btn, .color-pick__hex { border-radius: 6px; }',
+    '',
+    '/* 搜索栏：更浅的底色 */',
+    '.searchbar { background: #f7f7f7; }',
+    '',
+    '/* 设置最后一行：去掉分隔线，留白收尾 */',
+    '.settings .setting-row:last-of-type { border-bottom: 0; }',
+    '',
+    '/* 空状态与抽屉标题：字距稍松 */',
+    '.empty__title { letter-spacing: .04em; }',
+    '.drawer__title { letter-spacing: .18em; }'
+  ].join('\n');
+  var fontState = {
+    fonts: [], activeId: null, scale: 1,
+    titleColor: DEFAULT_TITLE_COLOR, bodyColor: DEFAULT_BODY_COLOR, css: DEFAULT_CSS
+  };
   var customFaces = [];
 
   function normalizeNote(n) {
@@ -190,8 +205,17 @@
       createdAt: Number(f.createdAt) || Date.now()
     };
   }
+  function normalizeColor(s, def) {
+    if (typeof s !== 'string') return def;
+    var v = s.trim().toLowerCase();
+    if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    return /^#[0-9a-f]{6}$/.test(v) ? v : def;
+  }
   function normalizeFontState(d) {
-    var base = { fonts: [], activeId: null, scale: 1 };
+    var base = {
+      fonts: [], activeId: null, scale: 1,
+      titleColor: DEFAULT_TITLE_COLOR, bodyColor: DEFAULT_BODY_COLOR, css: DEFAULT_CSS
+    };
     if (!d || typeof d !== 'object') return base;
     if (Array.isArray(d.fonts)) {
       base.fonts = d.fonts.filter(function (f) { return f && typeof f === 'object'; })
@@ -200,6 +224,10 @@
     }
     if (typeof d.activeId === 'string') base.activeId = d.activeId;
     base.scale = clampScale(Number(d.scale));
+    base.titleColor = normalizeColor(d.titleColor, DEFAULT_TITLE_COLOR);
+    base.bodyColor = normalizeColor(d.bodyColor, DEFAULT_BODY_COLOR);
+    // 空字符串是合法的「用户主动清空」，只有字段缺失才回填默认美化代码
+    base.css = typeof d.css === 'string' ? d.css.slice(0, 20000) : DEFAULT_CSS;
     var has = base.fonts.some(function (f) { return f.id === base.activeId; });
     if (!has) base.activeId = null;
     return base;
@@ -283,6 +311,46 @@
     saveFontState();
     applyScale();
   }
+  function syncColorInputs() {
+    [['#color-title', '#color-title-hex', fontState.titleColor],
+     ['#color-body', '#color-body-hex', fontState.bodyColor]].forEach(function (p) {
+      $(p[0]).value = p[2];
+      if (document.activeElement !== $(p[1])) $(p[1]).value = p[2];
+    });
+  }
+  function applyColors() {
+    document.documentElement.style.setProperty('--ink-title', fontState.titleColor);
+    document.documentElement.style.setProperty('--ink-body', fontState.bodyColor);
+    syncColorInputs();
+  }
+  function setColor(which, value) {
+    var c = normalizeColor(value, null);
+    if (!c) return false;
+    if (which === 'title') fontState.titleColor = c;
+    else fontState.bodyColor = c;
+    saveFontState();
+    applyColors();
+    return true;
+  }
+  /* 自定义 CSS：只写 textContent，不拼 HTML、不执行脚本 */
+  function applyUserCss() {
+    var node = $('#user-css');
+    if (node) node.textContent = fontState.css;
+    var editor = $('#css-editor');
+    if (editor && document.activeElement !== editor) editor.value = fontState.css;
+  }
+  function setCss(text) {
+    fontState.css = String(text).slice(0, 20000);
+    saveFontState();
+    $('#css-editor').value = fontState.css;
+    applyUserCss();
+  }
+  function applyAppearance() {
+    applyScale();
+    applyColors();
+    applyUserCss();
+    applyFontStack();
+  }
 
   /* ---------------- 通用 UI ---------------- */
   var toastTimer = null;
@@ -323,8 +391,12 @@
   function fillActions(actions) {
     var box = $('#dialog-actions');
     box.textContent = '';
-    box.className = 'dialog__actions' + (actions.length > 2 ? ' dialog__actions--col' : '');
-    actions.forEach(function (a) {
+    var col = actions.length > 2;
+    box.className = 'dialog__actions' + (col ? ' dialog__actions--col' : '');
+    // 统一顺序：取消在左（纵向排列时在最下），确定/保存/删除等主操作在右
+    var cancel = actions.filter(function (a) { return a.value === 'cancel'; });
+    var main = actions.filter(function (a) { return a.value !== 'cancel'; });
+    (col ? main.concat(cancel) : cancel.concat(main)).forEach(function (a) {
       var b = el('button', 'btn' + (a.solid ? ' btn--solid' : ''), a.label);
       b.type = 'button';
       b.addEventListener('click', function () { closeDialog(a.value); });
@@ -530,7 +602,11 @@
     body.appendChild(el('div', 'note-item__title' + (n.title ? '' : ' is-untitled'), n.title || '无标题'));
     var excerpt = n.content.replace(/\s+/g, ' ').trim();
     if (excerpt) body.appendChild(el('div', 'note-item__excerpt', excerpt));
-    body.appendChild(el('div', 'note-item__time', '编辑于 ' + formatRel(n.updatedAt)));
+    // 时间显示随排序方式切换：编辑时间排序 → 最后编辑时间；其余 → 创建时间
+    var timeText = pref.sortKey === 'updatedAt'
+      ? '编辑于 ' + formatAbs(n.updatedAt)
+      : formatAbs(n.createdAt);
+    body.appendChild(el('div', 'note-item__time', timeText));
     li.appendChild(body);
     var copy = el('button', 'note-item__copy');
     copy.type = 'button';
@@ -607,6 +683,11 @@
     t.style.height = 'auto';
     t.style.height = Math.max(t.scrollHeight, 240) + 'px';
   }
+  function autoGrowTitle() {
+    var t = $('#field-title');
+    t.style.height = 'auto';
+    t.style.height = Math.max(t.scrollHeight, 40) + 'px';
+  }
   function openEditor(id) {
     editingId = id || null;
     var n = id ? findNote(id) : null;
@@ -616,11 +697,13 @@
     renderFolderSelect(n ? (n.folderId || '') : defaultFolder);
     $('#btn-delete').hidden = !n;
     switchView('editor');
+    autoGrowTitle();
     autoGrowContent();
     if (!n) setTimeout(function () { try { $('#field-title').focus(); } catch (e) {} }, 60);
   }
   function saveEditor() {
-    var title = $('#field-title').value.trim();
+    // 标题框用 textarea 做视觉折行，但数据仍保持单行：换行合并成空格
+    var title = $('#field-title').value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
     var content = $('#field-content').value;
     var folderId = $('#field-folder').value || null;
     if (!title && !content.trim()) { toast('标题和内容至少填一项'); return; }
@@ -854,7 +937,7 @@
   function exportPayload() {
     return {
       app: 'fanwai-notes',
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       count: notes.length,
       folders: folders.map(function (f) {
@@ -871,7 +954,10 @@
           return { id: f.id, name: f.name, url: f.url, createdAt: f.createdAt };
         }),
         activeId: fontState.activeId,
-        scale: fontState.scale
+        scale: fontState.scale,
+        titleColor: fontState.titleColor,
+        bodyColor: fontState.bodyColor,
+        css: fontState.css
       }
     };
   }
@@ -882,7 +968,7 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = 'memo-' + fileStamp() + '.json';
+      a.download = 'mnemora-' + fileStamp() + '.json';
       document.body.appendChild(a);
       a.click();
       a.parentNode.removeChild(a);
@@ -960,7 +1046,7 @@
     if (payload.font) {
       fontState = payload.font;
       saveFontState();
-      applyScale();
+      applyAppearance();
       updateFontCurrent();
       refreshFonts();
     }
@@ -1170,6 +1256,10 @@
     $('#btn-save').addEventListener('click', saveEditor);
     $('#btn-delete').addEventListener('click', deleteCurrent);
     $('#field-content').addEventListener('input', autoGrowContent);
+    $('#field-title').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') e.preventDefault();   // 标题只做视觉折行，不写入换行符
+    });
+    $('#field-title').addEventListener('input', autoGrowTitle);
     $('#btn-folder-pick').addEventListener('click', async function () {
       var v = await pickFolderDialog($('#field-folder').value);
       if (v === null) return;
@@ -1185,6 +1275,36 @@
     $('#btn-font-add').addEventListener('click', function () { addOrEditFont(null); });
     $('#btn-font-smaller').addEventListener('click', function () { setFontScale(-SCALE_STEP); });
     $('#btn-font-larger').addEventListener('click', function () { setFontScale(SCALE_STEP); });
+
+    function bindColor(which, swatch, hex) {
+      $(swatch).addEventListener('input', function (e) {
+        setColor(which, e.target.value);
+        $(hex).value = e.target.value;
+      });
+      $(hex).addEventListener('change', function (e) {
+        if (!setColor(which, e.target.value)) {
+          e.target.value = which === 'title' ? fontState.titleColor : fontState.bodyColor;
+          toast('颜色格式应为 #RRGGBB 或 #RGB');
+        }
+      });
+    }
+    bindColor('title', '#color-title', '#color-title-hex');
+    bindColor('body', '#color-body', '#color-body-hex');
+
+    $('#btn-css-toggle').addEventListener('click', function () {
+      var body = $('#css-body');
+      var open = body.hidden;
+      body.hidden = !open;
+      this.classList.toggle('is-open', open);
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    $('#css-editor').addEventListener('input', function (e) {
+      fontState.css = e.target.value.slice(0, 20000);
+      saveFontState();
+      $('#user-css').textContent = fontState.css;
+    });
+    $('#btn-css-clear').addEventListener('click', function () { setCss(''); toast('已清空自定义 CSS'); });
+    $('#btn-css-default').addEventListener('click', function () { setCss(DEFAULT_CSS); toast('已恢复默认美化代码'); });
 
     $('#btn-export').addEventListener('click', exportFile);
     $('#btn-export-copy').addEventListener('click', exportCopy);
@@ -1235,7 +1355,7 @@
     folders = loadFolders();
     pref = loadPref();
     fontState = loadFontState();
-    applyScale();
+    applyAppearance();
     updateFontCurrent();
     refreshFonts();
     ensureOrders();
