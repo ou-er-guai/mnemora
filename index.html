@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>备忘录</title>
+<meta name="description" content="一个本地存储、可添加到主屏幕的备忘录">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<!-- iOS 添加到主屏幕 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="备忘录">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./icons/favicon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+
+<!-- 内联 SVG 图标集：全站零外部请求 -->
+<svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="M15.8 15.8 20.5 20.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11.5" height="11.5" rx="1.5"/><path d="M15.5 8V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5H8"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 10.5v6M14 10.5v6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 4.5v14M6.5 13 12 18.5 17.5 13"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5v-11M7.5 9 12 4.5 16.5 9M4.5 19.5h15"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4.5 19.5h4L19 9a2.1 2.1 0 0 0-3-3L5.5 16.5z"/><path d="m14.5 7.5 3 3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5z"/><path d="M13.5 3.5V8H18M9 12.5h6M9 16h6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v10.5h-17z"/></symbol>
+</svg>
+
+<div class="app-shell">
+  <!-- 顶栏：只在列表页出现 -->
+  <header class="topbar" id="topbar">
+    <div class="topbar__row">
+      <button class="brand" id="brand" type="button" aria-label="打开档案夹">
+        <svg class="icon brand__icon"><use href="#i-menu"/></svg>
+        <span>备忘录</span>
+      </button>
+      <div class="topbar__actions">
+        <button class="icon-btn" id="btn-settings" type="button" aria-label="设置" title="设置">
+          <svg class="icon"><use href="#i-settings"/></svg>
+        </button>
+        <button class="icon-btn icon-btn--primary" id="btn-add" type="button" aria-label="新增一条" title="新增一条">
+          <svg class="icon"><use href="#i-plus"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="searchbar">
+      <svg class="icon searchbar__icon"><use href="#i-search"/></svg>
+      <div class="searchbar__field">
+        <input id="search" class="searchbar__input" type="search" placeholder="搜索标题或内容" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="搜索标题或内容">
+      </div>
+      <button class="icon-btn searchbar__clear" id="search-clear" type="button" aria-label="清空搜索" hidden>
+        <svg class="icon"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <div class="sortbar">
+      <div class="select-wrap">
+        <select id="sort-key" class="select" aria-label="排序方式">
+          <option value="updatedAt">编辑时间</option>
+          <option value="createdAt">创建时间</option>
+          <option value="title">标题</option>
+          <option value="custom">自定义顺序</option>
+        </select>
+      </div>
+      <button class="icon-btn sortbar__dir" id="sort-dir" type="button" aria-label="切换升序降序" title="切换升序 / 降序">
+        <svg class="icon"><use href="#i-arrow-down"/></svg>
+      </button>
+      <button class="icon-btn sortbar__order" id="btn-order" type="button" aria-label="调整顺序" title="调整顺序" hidden>
+        <svg class="icon"><use href="#i-pencil"/></svg>
+      </button>
+      <span class="sortbar__count" id="count">0 条</span>
+    </div>
+  </header>
+
+  <main class="main" id="main">
+    <!-- 列表 -->
+    <section class="view" id="view-list">
+      <div class="crumb" id="crumb" hidden>
+        <svg class="icon crumb__icon"><use href="#i-folder"/></svg>
+        <span class="crumb__name" id="crumb-name"></span>
+        <button class="crumb__back" id="crumb-back" type="button">全部</button>
+      </div>
+      <ul class="note-list" id="note-list" aria-label="备忘录列表"></ul>
+      <div class="empty" id="empty-state" hidden>
+        <svg class="icon empty__icon"><use href="#i-file"/></svg>
+        <p class="empty__title" id="empty-title">还没有备忘录</p>
+        <p class="empty__hint" id="empty-hint">点右上角的 + 新增一条</p>
+      </div>
+      <p class="drag-hint" id="drag-hint" hidden>长按左侧把手拖动，可调整顺序</p>
+    </section>
+
+    <!-- 点开即可编辑：无框表单 -->
+    <section class="view" id="view-editor" hidden>
+      <div class="subbar">
+        <button class="icon-btn" id="btn-editor-back" type="button" aria-label="返回列表"><svg class="icon"><use href="#i-back"/></svg></button>
+        <span class="subbar__title" id="editor-title" hidden>详情</span>
+        <div class="subbar__actions">
+          <button class="icon-btn" id="btn-folder-pick" type="button" aria-label="切换档案夹" title="切换档案夹"><svg class="icon"><use href="#i-folder"/></svg></button>
+          <button class="icon-btn" id="btn-save" type="button" aria-label="保存" title="保存"><svg class="icon"><use href="#i-check"/></svg></button>
+          <button class="icon-btn" id="btn-delete" type="button" aria-label="删除" title="删除"><svg class="icon"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>
+      <div class="form">
+        <input class="form__title" id="field-title" type="text" placeholder="无标题" autocomplete="off" maxlength="200" aria-label="标题">
+        <textarea class="form__content" id="field-content" placeholder="点击填写内容" spellcheck="false" aria-label="内容"></textarea>
+        <select id="field-folder" hidden aria-label="所属档案夹"></select>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="view" id="view-settings" hidden>
+      <div class="subbar">
+        <button class="icon-btn" id="btn-settings-back" type="button" aria-label="返回列表"><svg class="icon"><use href="#i-back"/></svg></button>
+        <span class="subbar__title">设置</span>
+      </div>
+      <div class="settings">
+        <h3 class="settings__heading">外观</h3>
+        <div class="setting-row">
+          <span class="setting-row__label">全局字体</span>
+          <button class="setting-row__value" id="btn-font-manage" type="button"><span id="font-current">系统默认</span><svg class="icon"><use href="#i-arrow-down"/></svg></button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-row__label">全局字号</span>
+          <div class="stepper">
+            <button class="stepper__btn" id="btn-font-smaller" type="button" aria-label="缩小字号">−</button>
+            <span class="stepper__value" id="font-scale-label">100%</span>
+            <button class="stepper__btn" id="btn-font-larger" type="button" aria-label="放大字号">+</button>
+          </div>
+        </div>
+        <h3 class="settings__heading settings__heading--gap">数据备份</h3>
+        <p class="settings__desc">数据只保存在这台设备的浏览器里，不会上传。换设备、清缓存、或在 Safari 与主屏图标之间搬数据，都用这里的导入导出。</p>
+        <button class="btn btn--block" id="btn-export" type="button"><svg class="icon"><use href="#i-download"/></svg>导出 JSON 文件</button>
+        <button class="btn btn--block" id="btn-export-copy" type="button"><svg class="icon"><use href="#i-copy"/></svg>复制为 JSON 文本</button>
+        <button class="btn btn--block" id="btn-import" type="button"><svg class="icon"><use href="#i-upload"/></svg>导入 JSON 文件</button>
+        <input type="file" id="file-import" accept="application/json,.json,text/plain" hidden>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 左侧档案夹抽屉 -->
+<div class="drawer-overlay" id="drawer-overlay"></div>
+<aside class="drawer" id="drawer" aria-label="档案夹">
+  <div class="drawer__head">
+    <span class="drawer__title">档案夹</span>
+    <button class="icon-btn" id="btn-folder-add" type="button" aria-label="新建档案夹" title="新建档案夹">
+      <svg class="icon"><use href="#i-plus"/></svg>
+    </button>
+  </div>
+  <div class="drawer__list" id="folder-list"></div>
+  <p class="drawer__hint">长按把手拖动可调整档案夹顺序</p>
+</aside>
+
+<!-- 提示条 -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 通用弹窗 -->
+<div class="overlay" id="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <h3 class="dialog__title" id="dialog-title"></h3>
+    <p class="dialog__body" id="dialog-body"></p>
+    <input class="dialog__input" id="dialog-input" type="text" maxlength="60" hidden>
+    <input class="dialog__input dialog__input--second" id="dialog-input2" type="url" maxlength="1000" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
+    <div class="dialog__list" id="dialog-list" hidden></div>
+    <div class="dialog__actions" id="dialog-actions"></div>
+  </div>
+</div>
+
+<!-- 字体管理面板 -->
+<div class="overlay" id="font-overlay" hidden>
+  <div class="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="font-panel-title">
+    <div class="dialog__head">
+      <h3 class="dialog__title" id="font-panel-title">字体</h3>
+      <button class="icon-btn" id="btn-font-close" type="button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="font-list" id="font-list"></div>
+    <div class="font-panel__foot">
+      <button class="btn btn--block" id="btn-font-add" type="button"><svg class="icon"><use href="#i-plus"/></svg>新增字体</button>
+    </div>
+  </div>
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>
