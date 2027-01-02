@@ -95,7 +95,7 @@
     '   .note-item__excerpt  内容摘要（单行省略）',
     '   .note-item__time     时间（可改 font-size / color）',
     '   .note-item__copy     一键复制按钮 */',
-    '.note-item { border-radius: 6px; }',
+    '.note-item { border-radius: 0; }',
     '.note-item:active { background: var(--surface); }',
     '.note-item__time { letter-spacing: .04em; }',
     '',
@@ -197,9 +197,11 @@
     '  --bg: #191a1d;',
     '  --surface: #222428;',
     '  --ink: #e9e9e9;',
+    '  --ink-title: #e9e9e9;',
+    '  --ink-body: #dedede;',
     '  --ink-2: #bdbdbd;',
-    '  --ink-3: #8d8d8d;',
-    '  --ink-4: #6a6a6a;',
+    '  --ink-3: #9a9a9a;',
+    '  --ink-4: #7d7d7d;',
     '  --line: #2d2f33;',
     '  --line-2: #3a3d42;',
     '  --radius: 8px;',
@@ -211,6 +213,12 @@
     '.searchbar, .crumb, .css-block__editor, .dialog__input { background: var(--surface); border-color: var(--line); }',
     '.searchbar__input, .form__title, .form__content, .css-block__editor,',
     '.color-pick__hex, .dialog__input, #search { color: var(--ink); }',
+    '.brand, .note-item__title, .form__title { color: var(--ink-title); }',
+    '.note-item__excerpt, .form__content { color: var(--ink-body); }',
+    '.note-item__excerpt { opacity: .85; }',
+    '.note-item__excerpt.is-placeholder { color: var(--ink-4); opacity: 1; }',
+    '.note-item__time { color: var(--ink-3); }',
+    '.note-item__title.is-untitled { color: var(--ink-3); }',
     '.note-item, .setting-row, .preset-row, .font-row, .folder-row, .dialog__option { border-bottom-color: var(--line); }',
     '.note-item:active, .folder-row.is-active { background: var(--surface); }',
     '.btn, .stepper__btn { border-color: var(--line-2); }',
@@ -440,6 +448,14 @@
     if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
     return /^#[0-9a-f]{6}$/.test(v) ? v : def;
   }
+  /* 旧数据迁移：v6 的默认清单带 6px 圆角、夜间主题缺 --ink-title/--ink-body */
+  function migrateCssText(css) {
+    if (typeof css !== 'string') return css;
+    if (css.indexOf('MnemoNox — Mnemora 原生夜间') >= 0 && css.indexOf('--ink-title') < 0) return CSS_MNEMONOX;
+    if (css.indexOf('Mnemora 自定义 CSS · 完整参考清单') >= 0)
+      return css.replace('.note-item { border-radius: 6px; }', '.note-item { border-radius: 0; }');
+    return css;
+  }
   function normalizeFontState(d) {
     var base = {
       fonts: [], activeId: null, scale: 1,
@@ -454,13 +470,15 @@
     }
     if (Array.isArray(d.presets)) {
       base.presets = d.presets.filter(function (p) { return p && typeof p === 'object' && typeof p.name === 'string'; })
-        .map(normalizePreset).slice(0, 60);
+        .map(normalizePreset)
+        .map(function (p) { p.css = migrateCssText(p.css); return p; })
+        .slice(0, 60);
     }
     if (typeof d.activeId === 'string') base.activeId = d.activeId;
     base.scale = clampScale(Number(d.scale));
     base.titleColor = normalizeColor(d.titleColor, DEFAULT_TITLE_COLOR);
     base.bodyColor = normalizeColor(d.bodyColor, DEFAULT_BODY_COLOR);
-    base.css = typeof d.css === 'string' ? d.css.slice(0, 20000) : DEFAULT_CSS;
+    base.css = migrateCssText(typeof d.css === 'string' ? d.css.slice(0, 20000) : DEFAULT_CSS);
     base.exportFiles = d.exportFiles !== false;
     if (!base.fonts.some(function (f) { return f.id === base.activeId; })) base.activeId = null;
     return base;
@@ -519,19 +537,9 @@
     try { return new URL(f.url, location.href).host; } catch (e) { return f.url; }
   }
 
-  /* 输入类控件：computed 字号固定 16px（防 iOS 聚焦缩放），用 zoom 做视觉缩放，跟随全局字号 */
-  var VISUAL_INPUTS = [
-    ['#search', 14], ['#field-title', 22], ['#field-content', 16],
-    ['#css-editor', 12], ['#color-title-hex', 12], ['#color-body-hex', 12],
-    ['#dialog-input', 16], ['#dialog-input2', 16]
-  ];
+  /* 输入类字号由 CSS 的 calc(N * var(--fs-unit)) 统一控制。
+     页面已用 maximum-scale=1 禁止缩放，不再需要 zoom 视觉缩放（它会让 iOS 判定有效字号 <16px 而自动放大页面）。 */
   function applyVisualInputs() {
-    VISUAL_INPUTS.forEach(function (p) {
-      var node = $(p[0]);
-      if (!node) return;
-      node.style.fontSize = '16px';
-      node.style.zoom = (p[1] * fontState.scale) / 16;
-    });
     autoGrowTitle();
     autoGrowContent();
   }
@@ -591,8 +599,13 @@
     });
   }
   function applyColors() {
-    document.documentElement.style.setProperty('--ink-title', fontState.titleColor);
-    document.documentElement.style.setProperty('--ink-body', fontState.bodyColor);
+    /* 只在用户手动改过颜色时写入：默认色让主题的 :root 变量生效（修夜间主题标题/正文发黑）。
+       #user-colors 排在 #user-css 之后，用户显式选色仍优先于主题。 */
+    var node = $('#user-colors');
+    var pinned = fontState.titleColor !== DEFAULT_TITLE_COLOR || fontState.bodyColor !== DEFAULT_BODY_COLOR;
+    if (node) node.textContent = pinned
+      ? ':root{--ink-title:' + fontState.titleColor + ';--ink-body:' + fontState.bodyColor + ';}'
+      : '';
     syncColorInputs();
   }
   function setColor(which, value) {
@@ -624,7 +637,9 @@
     $('#export-files').checked = fontState.exportFiles;
   }
 
-  /* ---------------- 视口 / 键盘 ---------------- */
+  /* ---------------- 视口 / 键盘 ----------------
+     外壳高度固定 100dvh，不随键盘缩：缩外壳会让顶栏跳动、底部露出 body 灰带（那条粗灰边）。
+     键盘遮挡高度只用于给唯一滚动区 .main 加底部留白。 */
   var viewportRAF = null;
   function syncViewport() {
     if (viewportRAF) return;
@@ -633,9 +648,9 @@
       var vv = window.visualViewport;
       var h = vv ? vv.height : window.innerHeight;
       var kb = Math.max(0, window.innerHeight - h - (vv ? vv.offsetTop : 0));
-      var root = document.documentElement;
-      root.style.setProperty('--vvh', h + 'px');
-      root.style.setProperty('--kb', Math.min(kb, 420) + 'px');
+      document.documentElement.style.setProperty('--kb', Math.min(kb, 420) + 'px');
+      /* 键盘弹出时 iOS 可能把 layout viewport 顶上去，纠偏保证顶栏绝对固定 */
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
     });
   }
 
@@ -921,7 +936,8 @@
     body.setAttribute('aria-label', '打开 ' + (n.title || '无标题'));
     body.appendChild(el('div', 'note-item__title' + (n.title ? '' : ' is-untitled'), n.title || '无标题'));
     var excerpt = n.content.replace(/\s+/g, ' ').trim();
-    if (excerpt) body.appendChild(el('div', 'note-item__excerpt', excerpt));
+    /* 只有标题时仍占住内容行，占位文字纯展示；复制按钮用的是 n.content，依旧是空白 */
+    body.appendChild(el('div', 'note-item__excerpt' + (excerpt ? '' : ' is-placeholder'), excerpt || '没有其他文字'));
     var timeText = pref.sortKey === 'updatedAt' ? '编辑于 ' + formatAbs(n.updatedAt) : formatAbs(n.createdAt);
     body.appendChild(el('div', 'note-item__time', timeText));
     li.appendChild(body);
@@ -1855,6 +1871,13 @@
     document.addEventListener('visibilitychange', function () { if (document.hidden) commitEditor(false); });
     window.addEventListener('pagehide', function () { commitEditor(false); });
     window.addEventListener('blur', function () { commitEditor(false); });
+
+    /* 页面固定：viewport meta 之外再做手势兜底，挡住 iOS 的双指缩放 */
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', function (e) {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
 
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', syncViewport);

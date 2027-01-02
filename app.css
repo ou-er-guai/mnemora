@@ -19,16 +19,18 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 
-html, body { height: 100%; overflow: hidden; }
+/* 页面整体固定：禁止双指/双击缩放与横向弹性滚动 */
+html, body { height: 100%; width: 100%; overflow: hidden; }
 body {
   margin: 0;
-  background: #f4f4f4;
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
   font-size: calc(15 * var(--fs-unit));
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
+  touch-action: pan-y;
 }
 
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -49,7 +51,7 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
   max-width: 640px;
   margin: 0 auto;
   height: 100vh;
-  height: var(--vvh, 100dvh);
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   border-left: 1px solid var(--line);
@@ -99,10 +101,10 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
 }
 .searchbar__icon { width: 16px; height: 16px; color: var(--ink-3); }
 .searchbar__field { flex: 1 1 auto; min-width: 0; height: 100%; overflow: hidden; display: flex; align-items: center; }
-/* 输入类统一由 JS 设 zoom：computed 字号保持 16px 防 iOS 聚焦缩放，视觉字号跟随全局 */
+/* 输入类字号直接跟随全局；页面已禁止缩放，不会再触发 iOS 聚焦放大 */
 .searchbar__input {
   width: 100%; height: 100%; border: 0; outline: 0; background: transparent;
-  font-family: var(--font); font-size: 16px; color: var(--ink);
+  font-family: var(--font); font-size: calc(14 * var(--fs-unit)); color: var(--ink);
   -webkit-appearance: none; appearance: none; padding: 0; margin: 0;
 }
 .searchbar__input::placeholder { color: var(--ink-4); }
@@ -137,7 +139,8 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: env(safe-area-inset-bottom);
+  /* 键盘弹出时给底部留白，让最后一行也能滚到键盘上沿之上 */
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--kb));
 }
 .view { min-height: 100%; }
 
@@ -177,9 +180,10 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
 .note-item__grip .icon { width: 18px; height: 18px; }
 
 .note-item__body { flex: 1; min-width: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.note-item__title { font-size: calc(14 * var(--fs-unit)); font-weight: 600; line-height: 1.45; letter-spacing: .01em; color: var(--ink-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note-item__title.is-untitled { font-weight: 500; color: var(--ink-3); }
+.note-item__title { font-size: calc(14 * var(--fs-unit)); font-weight: 400; line-height: 1.45; letter-spacing: .01em; color: var(--ink-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-item__title.is-untitled { font-weight: 400; color: var(--ink-3); }
 .note-item__excerpt { margin-top: calc(2 * var(--fs-unit)); font-size: calc(12 * var(--fs-unit)); line-height: 1.45; color: var(--ink-body); opacity: .5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-item__excerpt.is-placeholder { color: var(--ink-4); opacity: 1; }
 .note-item__time { margin-top: calc(4 * var(--fs-unit)); font-size: calc(10 * var(--fs-unit)); line-height: 1.4; letter-spacing: .02em; color: var(--ink-4); }
 /* 视觉 36px，用伪元素把点击热区撑回 44px */
 .note-item__copy { position: relative; width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--ink-3); border-radius: var(--radius); }
@@ -207,13 +211,13 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
 .subbar__title { font-size: calc(12 * var(--fs-unit)); letter-spacing: .12em; color: var(--ink-2); }
 .subbar__actions { margin-left: auto; padding-right: 12px; display: flex; align-items: center; gap: 2px; }
 
-/* 编辑表单：无框；底部留白随键盘高度增长，保证能向下滚到光标下方 */
-.form { padding: 0 20px calc(40px + var(--kb)); }
+/* 编辑表单：无框；键盘留白由 .main 统一负责，这里只留常规底部间距 */
+.form { padding: 0 20px 40px; }
 .form__title {
   display: block; width: 100%;
   border: 0; border-radius: 0; background: transparent; outline: 0;
   padding: 18px 0 4px;
-  font-family: var(--font); font-size: 16px; font-weight: 500; letter-spacing: .01em; line-height: 1.45;
+  font-family: var(--font); font-size: calc(22 * var(--fs-unit)); font-weight: 500; letter-spacing: .01em; line-height: 1.45;
   color: var(--ink-title);
   resize: none; overflow: hidden;
   -webkit-appearance: none; appearance: none;
@@ -224,7 +228,7 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
   display: block; width: 100%;
   border: 0; border-radius: 0; outline: 0; background: transparent;
   padding: 2px 0 20px;
-  font-family: var(--font); font-size: 16px; font-weight: 400; line-height: 1.6; color: var(--ink-body);
+  font-family: var(--font); font-size: calc(16 * var(--fs-unit)); font-weight: 400; line-height: 1.6; color: var(--ink-body);
   resize: none; overflow: hidden;
   -webkit-appearance: none; appearance: none;
   -webkit-user-select: text; user-select: text;
@@ -277,7 +281,7 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
 .color-pick__hex {
   width: 68px; padding: 4px 2px; text-align: left;
   border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent;
-  font-family: var(--font); font-size: 16px; line-height: 1.5; letter-spacing: .02em;
+  font-family: var(--font); font-size: calc(12 * var(--fs-unit)); line-height: 1.5; letter-spacing: .02em;
   color: var(--ink-3); outline: none;
   -webkit-appearance: none; appearance: none;
 }
@@ -296,7 +300,7 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
   display: block; width: 100%; min-height: 220px;
   margin: 12px 0 0; padding: 12px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
-  font-family: var(--font); font-size: 16px; font-weight: 400; line-height: 1.6; color: var(--ink);
+  font-family: var(--font); font-size: calc(12 * var(--fs-unit)); font-weight: 400; line-height: 1.6; color: var(--ink);
   resize: vertical; outline: none; -webkit-appearance: none; appearance: none;
   -webkit-user-select: text; user-select: text;
 }
@@ -419,7 +423,7 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
   display: block; width: 100%; margin-top: calc(16 * var(--fs-unit));
   border: 1px solid var(--line-2); border-radius: var(--radius);
   background: var(--surface); padding: 0 12px;
-  font-family: var(--font); font-size: 16px; line-height: 1.5; outline: none;
+  font-family: var(--font); font-size: calc(16 * var(--fs-unit)); line-height: 1.5; outline: none;
   height: 46px;
   -webkit-appearance: none; appearance: none;
 }
@@ -456,8 +460,8 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
 #font-overlay { z-index: 78; }
 
 @media (min-width: 700px) {
-  body { padding: 24px 0; }
-  .app-shell { height: calc(var(--vvh, 100dvh) - 48px); }
+  body { padding: 24px 0; background: #f4f4f4; }
+  .app-shell { height: calc(100dvh - 48px); }
   .topbar { padding-left: 28px; padding-right: 28px; }
   .note-item { padding-left: 28px; padding-right: 28px; }
   .crumb, .form, .settings { padding-left: 28px; padding-right: 28px; }
