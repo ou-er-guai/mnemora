@@ -1,4 +1,4 @@
-/* Mnemora — 纯前端、无后端
+/* Mnemora v6 — 纯前端、无后端
    默认零第三方请求；只有用户主动添加字体直链、或在自定义 CSS 里写 url() 时才会发起外部请求。 */
 (function () {
   'use strict';
@@ -7,6 +7,9 @@
   var KEY_PREF = 'fanwai.pref.v1';
   var KEY_FOLDERS = 'memo.folders.v1';
   var KEY_FONT = 'memo.font.v1';
+  var KEY_PROFILE = 'memo.profile.v1';
+  var DB_NAME = 'mnemora.files.v1';
+  var DB_STORE = 'files';
   var NS = 'http://www.w3.org/2000/svg';
   var XLINK = 'http://www.w3.org/1999/xlink';
 
@@ -33,8 +36,7 @@
     return svg;
   }
 
-  /* ---------------- 时间 ----------------
-     列表统一显示绝对时间：月/日不补零，时/分补零，24 小时制。 */
+  /* ---------------- 时间 ---------------- */
   function formatAbs(ts) {
     var d = new Date(ts);
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() +
@@ -45,6 +47,190 @@
     return '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
   }
 
+  /* ---------------- 默认美化：完整参考清单 ----------------
+     分组注释列出可改的选择器与变量，照着改就能自己写 CSS。 */
+  var DEFAULT_CSS = [
+    '/* ============================================================',
+    '   Mnemora 自定义 CSS · 完整参考清单',
+    '   改这里的内容即时生效；不想要就点「清空」。',
+    '   可改的变量：--bg 背景 / --surface 浅底 / --ink 主文字',
+    '              --ink-title 标题色 / --ink-body 正文色',
+    '              --ink-2 次要 / --ink-3 弱化 / --ink-4 极浅',
+    '              --line 分隔线 / --line-2 边框 / --radius 圆角',
+    '   ============================================================ */',
+    '',
+    '/* ---------- 1. 顶栏 / 搜索 / 排序 ---------- */',
+    '/* .topbar              列表页顶栏（含状态栏安全区）',
+    '   .topbar__row        品牌与右侧按钮那一行',
+    '   .brand              左上角 Mnemora 文字（侧边栏热键）',
+    '   .topbar__actions     设置 / 新增按钮容器',
+    '   .icon-btn           所有 44px 图标按钮',
+    '   .searchbar          搜索框外框',
+    '   .searchbar__icon    搜索放大镜',
+    '   .searchbar__input   搜索输入文字',
+    '   .sortbar            排序那一行',
+    '   .select             排序下拉',
+    '   .sortbar__dir       升/降序按钮',
+    '   .sortbar__order     调整顺序按钮',
+    '   .sortbar__count     右上角条数 */',
+    '.topbar, .subbar { border-bottom-color: #f0f0f0; }',
+    '.searchbar { background: #f7f7f7; }',
+    '',
+    '/* ---------- 2. 子页导航条（编辑页 / 设置页共用） ---------- */',
+    '/* .subbar              固定在顶部的返回栏',
+    '   .subbar__title      返回栏标题',
+    '   .subbar__actions    返回栏右侧按钮组 */',
+    '.subbar { background: #fdfdfd; }',
+    '',
+    '/* ---------- 3. 列表条目：上至下 标题 - 内容 - 时间 ---------- */',
+    '/* .note-list           列表容器',
+    '   .note-item           每一条（可改 padding / border / border-radius）',
+    '   .note-item:active    按下时的底色',
+    '   .note-item.is-dragging      拖拽中的半透明态',
+    '   .note-item.is-drop-before / .is-drop-after  拖拽落点指示',
+    '   .note-item__grip     自定义顺序的拖动手柄',
+    '   .note-item__body     标题+内容+时间的可点击区域',
+    '   .note-item__title    标题（可用 font-size / letter-spacing）',
+    '   .note-item__title.is-untitled  无标题时的灰色占位',
+    '   .note-item__excerpt  内容摘要（单行省略）',
+    '   .note-item__time     时间（可改 font-size / color）',
+    '   .note-item__copy     一键复制按钮 */',
+    '.note-item { border-radius: 6px; }',
+    '.note-item:active { background: var(--surface); }',
+    '.note-item__time { letter-spacing: .04em; }',
+    '',
+    '/* ---------- 4. 空状态 / 当前档案夹 ---------- */',
+    '/* .crumb / .crumb__name / .crumb__back  当前档案夹指示条',
+    '   .empty / .empty__title / .empty__hint  空列表占位',
+    '   .drag-hint          拖拽排序提示 */',
+    '.empty__title { letter-spacing: .04em; }',
+    '',
+    '/* ---------- 5. 备忘录编辑页（内容页也能美化） ---------- */',
+    '/* #view-editor         整个编辑页视图',
+    '   .form               无框表单容器（可改 padding / background）',
+    '   .form__title         标题输入区（可改字号 / 字重 / 字距）',
+    '   .form__content        正文输入区（可改行距 / 颜色 / 字距）',
+    '   .form__title::placeholder / .form__content::placeholder  占位灰字',
+    '   注意：字号与颜色由「外观」设置统一控制，',
+    '         在这里写 font-size / color 会覆盖设置项。 */',
+    '.form { background: transparent; }',
+    '.form__content { letter-spacing: .01em; }',
+    '',
+    '/* ---------- 6. 设置页 ---------- */',
+    '/* .settings / .settings__heading / .settings__desc',
+    '   .setting-row            每一条设置行',
+    '   .setting-row__label     左标签',
+    '   .setting-row__value     右值',
+    '   .stepper / .stepper__btn / .stepper__value  字号步进器',
+    '   .color-pick / .color-pick__swatch / .color-pick__hex  颜色取色器',
+    '   .export-check          导出包含本地文件的圆形勾选框',
+    '   .btn / .btn--block / .btn--solid  按钮 */',
+    '.settings .setting-row:last-of-type { border-bottom: 0; }',
+    '',
+    '/* ---------- 7. 自定义 CSS 折叠栏与样式库 ---------- */',
+    '/* .css-block / .css-block__head     折叠栏标题',
+    '   .css-block__editor    代码输入框（跟随全局字体与字号）',
+    '   .css-block__tools / .css-block__hint',
+    '   .preset-block / .preset-block__head / .preset-list',
+    '   .preset-row / .preset-row__main / .preset-row__meta / .preset-row__btn */',
+    '',
+    '/* ---------- 8. 侧边栏抽屉与个人资料卡 ---------- */',
+    '/* .drawer / .drawer__head / .drawer__title / .drawer__list',
+    '   .folder-row / .folder-row__name / .folder-row__count',
+    '   .profile                 底部资料卡',
+    '   .profile__avatar / img  圆形头像',
+    '   .profile__name           黑色昵称',
+    '   .profile__sign           灰色签名 */',
+    '.drawer__title { letter-spacing: .18em; }',
+    '',
+    '/* ---------- 9. 弹窗 / 提示条 / 字体面板 ---------- */',
+    '/* .overlay / .dialog / .dialog__title / .dialog__body',
+    '   .dialog__input / .dialog__list / .dialog__option',
+    '   .dialog__actions / .dialog__actions--col',
+    '   .font-list / .font-row / .font-row__name / .font-row__url',
+    '   .toast                   底部提示条 */',
+    '.btn, .stepper__btn, .color-pick__hex { border-radius: 6px; }',
+    '',
+    '/* 提示：CSS 里的 url() 会发起外部请求，默认零请求只在',
+    '   不写 url()、不添加字体直链时成立。 */'
+  ].join('\n');
+
+  /* 内置样式一：MnemoVio — 可爱柔和简约 ins 系 */
+  var CSS_MNEMOVIO = [
+    '/* MnemoVio — 可爱柔和 · 简约 ins 系 */',
+    ':root {',
+    '  --bg: #fdfbf9;',
+    '  --surface: #f6f1ec;',
+    '  --ink: #4a4440;',
+    '  --ink-2: #7d736c;',
+    '  --ink-3: #a89c94;',
+    '  --ink-4: #c9beb6;',
+    '  --line: #f0e9e3;',
+    '  --line-2: #e6ddd5;',
+    '  --radius: 14px;',
+    '}',
+    'body { background: #f7f2ee; }',
+    '.app-shell { border-left: 0; border-right: 0; }',
+    '.topbar, .subbar { background: var(--bg); border-bottom-color: var(--line); }',
+    '.brand { letter-spacing: .1em; }',
+    '.searchbar { background: var(--surface); border-color: var(--line); border-radius: 14px; }',
+    '.note-item { margin: 0 12px; padding-left: 12px; padding-right: 12px;',
+    '  border-bottom: 0; border-radius: 14px; background: var(--bg); }',
+    '.note-item + .note-item { margin-top: 8px; }',
+    '.note-item__title { letter-spacing: .03em; }',
+    '.note-item__time { letter-spacing: .06em; }',
+    '.crumb { background: var(--surface); border-bottom: 0; border-radius: 14px; }',
+    '.form__title { letter-spacing: .02em; }',
+    '.form__content { letter-spacing: .02em; }',
+    '.btn, .css-block__editor, .color-pick__hex, .stepper__btn { border-radius: 14px; }',
+    '.css-block__editor { background: var(--surface); border-color: var(--line); }',
+    '.drawer { border-right-color: var(--line); }',
+    '.profile__avatar { border-color: var(--line-2); }',
+    '.dialog { border-color: var(--line); border-radius: 18px; }',
+    '.toast { border-radius: 14px; }'
+  ].join('\n');
+
+  /* 内置样式二：MnemoNox — Mnemora 原生夜间 */
+  var CSS_MNEMONOX = [
+    '/* MnemoNox — Mnemora 原生夜间 */',
+    ':root {',
+    '  --bg: #191a1d;',
+    '  --surface: #222428;',
+    '  --ink: #e9e9e9;',
+    '  --ink-2: #bdbdbd;',
+    '  --ink-3: #8d8d8d;',
+    '  --ink-4: #6a6a6a;',
+    '  --line: #2d2f33;',
+    '  --line-2: #3a3d42;',
+    '  --radius: 8px;',
+    '  color-scheme: dark;',
+    '}',
+    'body { background: #101113; }',
+    '.app-shell { border-left-color: var(--line); border-right-color: var(--line); }',
+    '.topbar, .subbar { background: var(--bg); border-bottom-color: var(--line); }',
+    '.searchbar, .crumb, .css-block__editor, .dialog__input { background: var(--surface); border-color: var(--line); }',
+    '.searchbar__input, .form__title, .form__content, .css-block__editor,',
+    '.color-pick__hex, .dialog__input, #search { color: var(--ink); }',
+    '.note-item, .setting-row, .preset-row, .font-row, .folder-row, .dialog__option { border-bottom-color: var(--line); }',
+    '.note-item:active, .folder-row.is-active { background: var(--surface); }',
+    '.btn, .stepper__btn { border-color: var(--line-2); }',
+    '.btn--solid { background: var(--ink); color: var(--bg); border-color: var(--ink); }',
+    '.dialog, .drawer { background: var(--bg); border-color: var(--line); }',
+    '.dialog__actions, .dialog__head, .dialog__list, .drawer__head, .profile { border-color: var(--line); }',
+    '.dialog__option { border-bottom-color: var(--line); }',
+    '.toast { background: var(--ink); color: var(--bg); }',
+    '.export-check:checked { background: var(--ink); border-color: var(--ink); }',
+    '.export-check:checked::after { border-right-color: var(--bg); border-bottom-color: var(--bg); }'
+  ].join('\n');
+
+  function defaultPresets() {
+    return [
+      { id: 'preset-base', name: 'MnemoBase', desc: '原生参考清单', css: DEFAULT_CSS },
+      { id: 'preset-vio', name: 'MnemoVio', desc: '可爱柔和 · ins 系', css: CSS_MNEMOVIO },
+      { id: 'preset-nox', name: 'MnemoNox', desc: '原生夜间', css: CSS_MNEMONOX }
+    ];
+  }
+
   /* ---------------- 存储 ---------------- */
   var notes = [];
   var folders = [];
@@ -53,34 +239,15 @@
   var FALLBACK_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif';
   var MIN_SCALE = 0.75, MAX_SCALE = 1.3, SCALE_STEP = 0.05;
   var DEFAULT_TITLE_COLOR = '#111111', DEFAULT_BODY_COLOR = '#111111';
-  var DEFAULT_CSS = [
-    '/* Mnemora 默认美化 · 可自由修改；清空即回到基础样式 */',
-    '',
-    '/* 列表行：轻圆角与柔和按压反馈 */',
-    '.note-item { border-radius: 6px; }',
-    '.note-item:active { background: var(--surface); }',
-    '',
-    '/* 顶栏与返回栏：更轻的分隔线 */',
-    '.topbar, .subbar { border-bottom-color: #f0f0f0; }',
-    '',
-    '/* 按钮、步进器、输入框：统一圆角 */',
-    '.btn, .stepper__btn, .color-pick__hex { border-radius: 6px; }',
-    '',
-    '/* 搜索栏：更浅的底色 */',
-    '.searchbar { background: #f7f7f7; }',
-    '',
-    '/* 设置最后一行：去掉分隔线，留白收尾 */',
-    '.settings .setting-row:last-of-type { border-bottom: 0; }',
-    '',
-    '/* 空状态与抽屉标题：字距稍松 */',
-    '.empty__title { letter-spacing: .04em; }',
-    '.drawer__title { letter-spacing: .18em; }'
-  ].join('\n');
   var fontState = {
     fonts: [], activeId: null, scale: 1,
-    titleColor: DEFAULT_TITLE_COLOR, bodyColor: DEFAULT_BODY_COLOR, css: DEFAULT_CSS
+    titleColor: DEFAULT_TITLE_COLOR, bodyColor: DEFAULT_BODY_COLOR,
+    css: DEFAULT_CSS, presets: defaultPresets(), exportFiles: true
   };
   var customFaces = [];
+  var fontDataCache = {};   // id -> dataURL，本地字体上传后缓存在内存
+  var profile = { name: '@mnemora_01', sign: '天氣好不好 你好不好', hasAvatar: false };
+  var avatarData = '';
 
   function normalizeNote(n) {
     var created = Number(n.createdAt);
@@ -92,18 +259,16 @@
       id: String(n.id || uid()),
       title: typeof n.title === 'string' ? n.title : '',
       content: typeof n.content === 'string' ? n.content : '',
-      createdAt: created,
-      updatedAt: updated,
+      createdAt: created, updatedAt: updated,
       order: Number.isFinite(order) ? order : 0,
       folderId: (n.folderId == null || n.folderId === '') ? null : String(n.folderId)
     };
   }
   function normalizeFolder(f) {
-    var order = Number(f.order);
     return {
       id: String(f.id || uid()),
       name: typeof f.name === 'string' ? f.name : '未命名',
-      order: Number.isFinite(order) ? order : 0,
+      order: Number(f.order) || 0,
       createdAt: Number(f.createdAt) || Date.now()
     };
   }
@@ -112,8 +277,7 @@
       var raw = localStorage.getItem(KEY_NOTES);
       if (!raw) return [];
       var arr = JSON.parse(raw);
-      if (!Array.isArray(arr)) return [];
-      return arr.filter(function (n) { return n && typeof n === 'object'; }).map(normalizeNote);
+      return Array.isArray(arr) ? arr.filter(function (n) { return n && typeof n === 'object'; }).map(normalizeNote) : [];
     } catch (e) { return []; }
   }
   function loadFolders() {
@@ -121,8 +285,7 @@
       var raw = localStorage.getItem(KEY_FOLDERS);
       if (!raw) return [];
       var arr = JSON.parse(raw);
-      if (!Array.isArray(arr)) return [];
-      return arr.filter(function (f) { return f && typeof f === 'object'; }).map(normalizeFolder);
+      return Array.isArray(arr) ? arr.filter(function (f) { return f && typeof f === 'object'; }).map(normalizeFolder) : [];
     } catch (e) { return []; }
   }
   function loadPref() {
@@ -174,7 +337,6 @@
     notes.forEach(function (n) { if (n.folderId && !ids[n.folderId]) n.folderId = null; });
     if (pref.view !== 'all' && pref.view !== 'unfiled' && !ids[pref.view]) pref.view = 'all';
   }
-
   function findNote(id) {
     for (var i = 0; i < notes.length; i++) if (notes[i].id === id) return notes[i];
     return null;
@@ -190,19 +352,86 @@
     return f ? f.name : '未分类';
   }
 
-  /* ---------------- 字体与全局字号 ----------------
-     字体直链由用户自行填写，通过 FontFace API 加载；不注入 CSS 文本、不加载第三方脚本。
-     只有「当前启用」的那一个字体会实际发起网络请求。 */
+  /* ---------------- IndexedDB：本地字体 / 头像 ---------------- */
+  function openDB() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('IndexedDB 不可用')); return; }
+      var r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains(DB_STORE)) r.result.createObjectStore(DB_STORE); };
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error || new Error('打开失败')); };
+    });
+  }
+  function idbPut(key, val) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(val, key);
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      });
+    });
+  }
+  function idbGet(key) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readonly');
+        var q = tx.objectStore(DB_STORE).get(key);
+        q.onsuccess = function () { db.close(); resolve(q.result); };
+        q.onerror = function () { db.close(); reject(q.error); };
+      });
+    });
+  }
+  function idbDelete(key) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(key);
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); resolve(); };
+      });
+    }).catch(function () {});
+  }
+  function idbAll() {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve) {
+        var out = {};
+        var tx = db.transaction(DB_STORE, 'readonly');
+        var store = tx.objectStore(DB_STORE);
+        var q = store.openCursor();
+        q.onsuccess = function () {
+          var c = q.result;
+          if (c) { out[c.key] = c.value; c.continue(); }
+          else { db.close(); resolve(out); }
+        };
+        q.onerror = function () { db.close(); resolve(out); };
+      });
+    }).catch(function () { return {}; });
+  }
+
+  /* ---------------- 字体 / 外观 ---------------- */
   function clampScale(v) {
     if (!Number.isFinite(v)) return 1;
     return Number(Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(v / SCALE_STEP) * SCALE_STEP)).toFixed(2));
   }
   function normalizeFontItem(f) {
+    var kind = f.kind === 'file' ? 'file' : 'url';
     return {
       id: String(f.id || uid()),
       name: typeof f.name === 'string' ? f.name.slice(0, 60) : '',
       url: typeof f.url === 'string' ? f.url.slice(0, 1000) : '',
+      kind: kind,
+      key: typeof f.key === 'string' ? f.key.slice(0, 200) : '',
+      ext: typeof f.ext === 'string' ? f.ext.slice(0, 10) : '',
       createdAt: Number(f.createdAt) || Date.now()
+    };
+  }
+  function normalizePreset(p) {
+    return {
+      id: String(p.id || uid()),
+      name: typeof p.name === 'string' ? p.name.slice(0, 60) : '未命名',
+      desc: typeof p.desc === 'string' ? p.desc.slice(0, 60) : '',
+      css: typeof p.css === 'string' ? p.css.slice(0, 20000) : ''
     };
   }
   function normalizeColor(s, def) {
@@ -214,22 +443,26 @@
   function normalizeFontState(d) {
     var base = {
       fonts: [], activeId: null, scale: 1,
-      titleColor: DEFAULT_TITLE_COLOR, bodyColor: DEFAULT_BODY_COLOR, css: DEFAULT_CSS
+      titleColor: DEFAULT_TITLE_COLOR, bodyColor: DEFAULT_BODY_COLOR,
+      css: DEFAULT_CSS, presets: defaultPresets(), exportFiles: true
     };
     if (!d || typeof d !== 'object') return base;
     if (Array.isArray(d.fonts)) {
       base.fonts = d.fonts.filter(function (f) { return f && typeof f === 'object'; })
         .map(normalizeFontItem)
-        .filter(function (f) { return f.name && f.url; });
+        .filter(function (f) { return f.name && (f.url || f.kind === 'file'); });
+    }
+    if (Array.isArray(d.presets)) {
+      base.presets = d.presets.filter(function (p) { return p && typeof p === 'object' && typeof p.name === 'string'; })
+        .map(normalizePreset).slice(0, 60);
     }
     if (typeof d.activeId === 'string') base.activeId = d.activeId;
     base.scale = clampScale(Number(d.scale));
     base.titleColor = normalizeColor(d.titleColor, DEFAULT_TITLE_COLOR);
     base.bodyColor = normalizeColor(d.bodyColor, DEFAULT_BODY_COLOR);
-    // 空字符串是合法的「用户主动清空」，只有字段缺失才回填默认美化代码
     base.css = typeof d.css === 'string' ? d.css.slice(0, 20000) : DEFAULT_CSS;
-    var has = base.fonts.some(function (f) { return f.id === base.activeId; });
-    if (!has) base.activeId = null;
+    base.exportFiles = d.exportFiles !== false;
+    if (!base.fonts.some(function (f) { return f.id === base.activeId; })) base.activeId = null;
     return base;
   }
   function loadFontState() {
@@ -242,10 +475,23 @@
     try { localStorage.setItem(KEY_FONT, JSON.stringify(fontState)); }
     catch (e) { toast('字体设置无法保存：浏览器存储不可用'); }
   }
+  function loadProfile() {
+    try {
+      var raw = localStorage.getItem(KEY_PROFILE);
+      var d = raw ? JSON.parse(raw) : null;
+      if (!d || typeof d !== 'object') return profile;
+      return {
+        name: typeof d.name === 'string' && d.name ? d.name.slice(0, 40) : profile.name,
+        sign: typeof d.sign === 'string' ? d.sign.slice(0, 80) : profile.sign,
+        hasAvatar: d.hasAvatar === true
+      };
+    } catch (e) { return profile; }
+  }
+  function saveProfile() {
+    try { localStorage.setItem(KEY_PROFILE, JSON.stringify(profile)); } catch (e) { /* 忽略 */ }
+  }
   function activeFont() {
-    for (var i = 0; i < fontState.fonts.length; i++) {
-      if (fontState.fonts[i].id === fontState.activeId) return fontState.fonts[i];
-    }
+    for (var i = 0; i < fontState.fonts.length; i++) if (fontState.fonts[i].id === fontState.activeId) return fontState.fonts[i];
     return null;
   }
   function findFont(id) {
@@ -257,7 +503,6 @@
     try {
       var u = new URL(url, location.href);
       if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-      // HTTPS 页面加载 HTTP 字体会被浏览器按混合内容直接拦截
       if (u.protocol === 'http:' && location.protocol === 'https:') return false;
       return true;
     } catch (e) { return false; }
@@ -269,8 +514,26 @@
     var fmt = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' }[String(ext || '').toLowerCase()];
     return 'url(' + JSON.stringify(f.url) + ')' + (fmt ? ' format(' + JSON.stringify(fmt) + ')' : '');
   }
-  function fontHost(url) {
-    try { return new URL(url, location.href).host; } catch (e) { return url; }
+  function fontHost(f) {
+    if (f.kind === 'file') return '本地文件 · ' + (f.ext || 'font').toUpperCase();
+    try { return new URL(f.url, location.href).host; } catch (e) { return f.url; }
+  }
+
+  /* 输入类控件：computed 字号固定 16px（防 iOS 聚焦缩放），用 zoom 做视觉缩放，跟随全局字号 */
+  var VISUAL_INPUTS = [
+    ['#search', 14], ['#field-title', 22], ['#field-content', 16],
+    ['#css-editor', 12], ['#color-title-hex', 12], ['#color-body-hex', 12],
+    ['#dialog-input', 16], ['#dialog-input2', 16]
+  ];
+  function applyVisualInputs() {
+    VISUAL_INPUTS.forEach(function (p) {
+      var node = $(p[0]);
+      if (!node) return;
+      node.style.fontSize = '16px';
+      node.style.zoom = (p[1] * fontState.scale) / 16;
+    });
+    autoGrowTitle();
+    autoGrowContent();
   }
   function applyFontStack() {
     var f = activeFont();
@@ -281,25 +544,34 @@
     $('#font-scale-label').textContent = Math.round(fontState.scale * 100) + '%';
     $('#btn-font-smaller').disabled = fontState.scale <= MIN_SCALE + 0.001;
     $('#btn-font-larger').disabled = fontState.scale >= MAX_SCALE - 0.001;
+    applyVisualInputs();
   }
   function applyFontFaces() {
     customFaces.forEach(function (face) { try { document.fonts.delete(face); } catch (e) { /* 忽略 */ } });
     customFaces = [];
     var f = activeFont();
-    if (!f || !fontUrlIsAllowed(f.url) || !('FontFace' in window) || !document.fonts) return Promise.resolve(false);
-    try {
-      var face = new FontFace(f.name, fontSource(f));
-      return face.load().then(function () {
-        document.fonts.add(face);
-        customFaces.push(face);
-        return true;
-      }).catch(function () { return false; });
-    } catch (e) { return Promise.resolve(false); }
+    if (!f || !('FontFace' in window) || !document.fonts) return Promise.resolve(false);
+    var work = f.kind === 'file'
+      ? (fontDataCache[f.id] ? Promise.resolve(fontDataCache[f.id]) : idbGet(f.key || ('font:' + f.id)).then(function (v) {
+          if (v && v.data) fontDataCache[f.id] = v.data;
+          return v && v.data ? v.data : null;
+        }).catch(function () { return null; }))
+      : (fontUrlIsAllowed(f.url) ? Promise.resolve(f.url) : Promise.resolve(null));
+    return work.then(function (src) {
+      if (!src) return false;
+      var fmt = f.kind === 'file' ? { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' }[f.ext] : null;
+      var desc = 'url(' + JSON.stringify(src) + ')' + (fmt ? ' format(' + JSON.stringify(fmt) + ')' : '');
+      try {
+        var face = new FontFace(f.name, desc);
+        return face.load().then(function () {
+          document.fonts.add(face);
+          customFaces.push(face);
+          return true;
+        }).catch(function () { return false; });
+      } catch (e) { return false; }
+    });
   }
-  function refreshFonts() {
-    applyFontStack();
-    return applyFontFaces();
-  }
+  function refreshFonts() { applyFontStack(); return applyFontFaces(); }
   function updateFontCurrent() {
     var f = activeFont();
     $('#font-current').textContent = f ? f.name : '系统默认';
@@ -332,7 +604,6 @@
     applyColors();
     return true;
   }
-  /* 自定义 CSS：只写 textContent，不拼 HTML、不执行脚本 */
   function applyUserCss() {
     var node = $('#user-css');
     if (node) node.textContent = fontState.css;
@@ -350,6 +621,22 @@
     applyColors();
     applyUserCss();
     applyFontStack();
+    $('#export-files').checked = fontState.exportFiles;
+  }
+
+  /* ---------------- 视口 / 键盘 ---------------- */
+  var viewportRAF = null;
+  function syncViewport() {
+    if (viewportRAF) return;
+    viewportRAF = requestAnimationFrame(function () {
+      viewportRAF = null;
+      var vv = window.visualViewport;
+      var h = vv ? vv.height : window.innerHeight;
+      var kb = Math.max(0, window.innerHeight - h - (vv ? vv.offsetTop : 0));
+      var root = document.documentElement;
+      root.style.setProperty('--vvh', h + 'px');
+      root.style.setProperty('--kb', Math.min(kb, 420) + 'px');
+    });
   }
 
   /* ---------------- 通用 UI ---------------- */
@@ -361,7 +648,6 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2100);
   }
-
   var dialogResolve = null;
   var dialogMode = 'confirm';
   function resetDialogExtras() {
@@ -393,7 +679,6 @@
     box.textContent = '';
     var col = actions.length > 2;
     box.className = 'dialog__actions' + (col ? ' dialog__actions--col' : '');
-    // 统一顺序：取消在左（纵向排列时在最下），确定/保存/删除等主操作在右
     var cancel = actions.filter(function (a) { return a.value === 'cancel'; });
     var main = actions.filter(function (a) { return a.value !== 'cancel'; });
     (col ? main.concat(cancel) : cancel.concat(main)).forEach(function (a) {
@@ -416,7 +701,7 @@
       $('#overlay').hidden = false;
     });
   }
-  function promptDialog(title, def) {
+  function promptDialog(title, def, placeholder) {
     return new Promise(function (resolve) {
       dialogResolve = resolve;
       dialogMode = 'prompt';
@@ -426,19 +711,18 @@
       resetDialogExtras();
       var input = $('#dialog-input');
       input.hidden = false;
-      input.placeholder = '档案夹名称';
+      input.placeholder = placeholder || '名称';
       input.value = def || '';
       fillActions([{ label: '确定', value: 'ok', solid: true }, { label: '取消', value: 'cancel' }]);
       $('#overlay').hidden = false;
       setTimeout(function () { try { input.focus(); input.select(); } catch (e) {} }, 60);
     });
   }
-  /* 新增 / 编辑字体：名称 + 字体文件直链两个字段 */
   function fontFormDialog(font) {
     return new Promise(function (resolve) {
       dialogResolve = resolve;
       dialogMode = 'fontform';
-      $('#dialog-title').textContent = font ? '编辑字体' : '新增字体';
+      $('#dialog-title').textContent = font ? '编辑字体' : '新增字体直链';
       $('#dialog-body').textContent = '';
       $('#dialog-body').hidden = true;
       resetDialogExtras();
@@ -455,7 +739,6 @@
       setTimeout(function () { try { input.focus(); input.select(); } catch (e) {} }, 60);
     });
   }
-  /* 编辑页的档案夹切换：弹窗列表，选中值写回隐藏 select，保存时生效 */
   function pickFolderDialog(current) {
     return new Promise(function (resolve) {
       dialogResolve = resolve;
@@ -469,9 +752,7 @@
       box.hidden = false;
       var cur = current || '';
       var opts = [['', '未分类']];
-      folders.slice().sort(function (a, b) { return a.order - b.order; }).forEach(function (f) {
-        opts.push([f.id, f.name]);
-      });
+      folders.slice().sort(function (a, b) { return a.order - b.order; }).forEach(function (f) { opts.push([f.id, f.name]); });
       opts.forEach(function (pair) {
         var active = pair[0] === cur;
         var b = el('button', 'dialog__option' + (active ? ' is-active' : ''));
@@ -485,8 +766,6 @@
       $('#overlay').hidden = false;
     });
   }
-
-  /* 复制：安全上下文优先 Clipboard API；HTTP / file:// 走同步降级（须在用户手势栈内） */
   function fallbackCopy(text) {
     var ta = null;
     try {
@@ -539,9 +818,8 @@
     var list = baseNotes().filter(function (n) {
       return !q || n.title.toLowerCase().indexOf(q) >= 0 || n.content.toLowerCase().indexOf(q) >= 0;
     });
-    if (pref.sortKey === 'custom') {
-      list.sort(function (a, b) { return a.order - b.order; });
-    } else {
+    if (pref.sortKey === 'custom') list.sort(function (a, b) { return a.order - b.order; });
+    else {
       var key = pref.sortKey;
       var dir = pref.sortDir === 'asc' ? 1 : -1;
       list.sort(function (a, b) {
@@ -557,18 +835,60 @@
 
   /* ---------------- 视图 ---------------- */
   var currentView = 'list';
-  var editingId = null;      // null = 新增
+  var editingId = null;
+  var editorActive = false;
+  var editorSnapshot = '';
   var searchQuery = '';
-  var dragMode = false;     // 自定义顺序的拖拽态（不持久化）
+  var dragMode = false;
+  var scrollMemory = { list: 0, editor: 0, settings: 0 };
 
-  function switchView(name) {
+  function editorSnapshotNow() {
+    return $('#field-title').value + '\u0000' + $('#field-content').value + '\u0000' + $('#field-folder').value;
+  }
+  /* 静默落库：返回列表、切后台、跳走时调用；空白条目不生成 */
+  function commitEditor(showToast) {
+    if (!editorActive) return false;
+    var title = $('#field-title').value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+    var content = $('#field-content').value;
+    var folderId = $('#field-folder').value || null;
+    var snap = editorSnapshotNow();
+    if (snap === editorSnapshot) { if (showToast) toast('已保存'); return false; }
+    if (!title && !content.trim()) { if (showToast) toast('标题和内容至少填一项'); return false; }
+    var t = Date.now();
+    if (editingId) {
+      var n = findNote(editingId);
+      if (!n) { editorActive = false; return false; }
+      n.title = title; n.content = content; n.folderId = folderId; n.updatedAt = t;
+    } else {
+      var maxOrder = notes.reduce(function (m, x) { return Math.max(m, Number(x.order) || 0); }, -1);
+      var added = { id: uid(), title: title, content: content, createdAt: t, updatedAt: t, order: maxOrder + 1, folderId: folderId };
+      notes.push(added);
+      editingId = added.id;
+      $('#btn-delete').hidden = false;
+    }
+    if (!saveNotes()) return false;
+    editorSnapshot = snap;
+    if (showToast) toast('已保存');
+    return true;
+  }
+  function applyViewChrome(name) {
     var views = { list: '#view-list', editor: '#view-editor', settings: '#view-settings' };
     Object.keys(views).forEach(function (k) { $(views[k]).hidden = k !== name; });
-    currentView = name;
     $('#topbar').hidden = name !== 'list';
-    try { window.scrollTo(0, 0); } catch (e) { /* 忽略 */ }
+    $('#subbar-editor').hidden = name !== 'editor';
+    $('#subbar-settings').hidden = name !== 'settings';
   }
-
+  function switchView(name) {
+    if (name === currentView) { applyViewChrome(name); return; }
+    scrollMemory[currentView] = $('#main').scrollTop;
+    if (currentView === 'editor' && name !== 'editor') {
+      commitEditor(false);
+      editorActive = false;
+    }
+    applyViewChrome(name);
+    currentView = name;
+    $('#main').scrollTop = scrollMemory[name] || 0;
+  }
   function setView(v) {
     persistCurrentPref();
     pref.view = v;
@@ -602,10 +922,7 @@
     body.appendChild(el('div', 'note-item__title' + (n.title ? '' : ' is-untitled'), n.title || '无标题'));
     var excerpt = n.content.replace(/\s+/g, ' ').trim();
     if (excerpt) body.appendChild(el('div', 'note-item__excerpt', excerpt));
-    // 时间显示随排序方式切换：编辑时间排序 → 最后编辑时间；其余 → 创建时间
-    var timeText = pref.sortKey === 'updatedAt'
-      ? '编辑于 ' + formatAbs(n.updatedAt)
-      : formatAbs(n.createdAt);
+    var timeText = pref.sortKey === 'updatedAt' ? '编辑于 ' + formatAbs(n.updatedAt) : formatAbs(n.createdAt);
     body.appendChild(el('div', 'note-item__time', timeText));
     li.appendChild(body);
     var copy = el('button', 'note-item__copy');
@@ -616,14 +933,12 @@
     li.appendChild(copy);
     return li;
   }
-
   function renderList() {
     var list = getViewNotes();
     var ul = $('#note-list');
     ul.textContent = '';
     var dragEnabled = pref.sortKey === 'custom' && dragMode && !searchQuery.trim() && list.length > 1;
     list.forEach(function (n) { ul.appendChild(createNoteItem(n, dragEnabled)); });
-
     document.body.classList.toggle('is-dragmode', dragEnabled);
     var baseCount = baseNotes().length;
     $('#count').textContent = searchQuery.trim() ? list.length + ' / ' + baseCount + ' 条' : baseCount + ' 条';
@@ -642,7 +957,6 @@
     orderBtn.classList.toggle('is-active', dragMode);
     orderBtn.setAttribute('aria-label', dragMode ? '完成排序' : '调整顺序');
     orderBtn.title = dragMode ? '完成排序' : '调整顺序';
-
     var empty = $('#empty-state');
     empty.hidden = list.length > 0;
     if (!list.length) {
@@ -653,13 +967,12 @@
     var hint = $('#drag-hint');
     hint.hidden = !(isCustom && dragMode && baseCount > 0);
     hint.textContent = searchQuery.trim() ? '清空搜索后可以拖动排序' : '长按左侧把手拖动，可调整顺序';
-
     var crumb = $('#crumb');
     crumb.hidden = pref.view === 'all';
     $('#crumb-name').textContent = viewName();
   }
 
-  /* ---------------- 编辑（点开即编辑） ---------------- */
+  /* ---------------- 编辑 ---------------- */
   function renderFolderSelect(current) {
     var sel = $('#field-folder');
     sel.textContent = '';
@@ -678,15 +991,24 @@
     var v = $('#field-folder').value || '';
     $('#btn-folder-pick').classList.toggle('is-set', !!v);
   }
-  function autoGrowContent() {
-    var t = $('#field-content');
-    t.style.height = 'auto';
-    t.style.height = Math.max(t.scrollHeight, 240) + 'px';
-  }
+  var growRAF = null;
   function autoGrowTitle() {
     var t = $('#field-title');
     t.style.height = 'auto';
-    t.style.height = Math.max(t.scrollHeight, 40) + 'px';
+    t.style.height = Math.max(t.scrollHeight, 24) + 'px';
+  }
+  function autoGrowContent() {
+    var t = $('#field-content');
+    t.style.height = 'auto';
+    t.style.height = Math.max(t.scrollHeight, 140) + 'px';
+  }
+  function scheduleGrow() {
+    if (growRAF) return;
+    growRAF = requestAnimationFrame(function () {
+      growRAF = null;
+      autoGrowTitle();
+      autoGrowContent();
+    });
   }
   function openEditor(id) {
     editingId = id || null;
@@ -696,31 +1018,14 @@
     var defaultFolder = (pref.view === 'all' || pref.view === 'unfiled') ? '' : pref.view;
     renderFolderSelect(n ? (n.folderId || '') : defaultFolder);
     $('#btn-delete').hidden = !n;
+    editorActive = true;
+    editorSnapshot = editorSnapshotNow();
+    scrollMemory.editor = 0;
     switchView('editor');
+    $('#main').scrollTop = 0;
     autoGrowTitle();
     autoGrowContent();
     if (!n) setTimeout(function () { try { $('#field-title').focus(); } catch (e) {} }, 60);
-  }
-  function saveEditor() {
-    // 标题框用 textarea 做视觉折行，但数据仍保持单行：换行合并成空格
-    var title = $('#field-title').value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    var content = $('#field-content').value;
-    var folderId = $('#field-folder').value || null;
-    if (!title && !content.trim()) { toast('标题和内容至少填一项'); return; }
-    var t = Date.now();
-    if (editingId) {
-      var n = findNote(editingId);
-      if (!n) { toast('条目已不存在'); switchView('list'); renderList(); return; }
-      n.title = title; n.content = content; n.folderId = folderId; n.updatedAt = t;
-    } else {
-      var maxOrder = notes.reduce(function (m, x) { return Math.max(m, Number(x.order) || 0); }, -1);
-      notes.push({ id: uid(), title: title, content: content, createdAt: t, updatedAt: t, order: maxOrder + 1, folderId: folderId });
-    }
-    if (!saveNotes()) return;
-    switchView('list');
-    renderList();
-    renderDrawer();
-    toast('已保存');
   }
   async function deleteCurrent() {
     var n = findNote(editingId);
@@ -733,6 +1038,8 @@
     notes = notes.filter(function (x) { return x.id !== editingId; });
     saveNotes();
     editingId = null;
+    editorActive = false;
+    editorSnapshot = '';
     switchView('list');
     renderList();
     renderDrawer();
@@ -786,7 +1093,7 @@
     $('#drawer-overlay').classList.remove('is-open');
   }
   async function addFolder() {
-    var name = await promptDialog('新建档案夹', '');
+    var name = await promptDialog('新建档案夹', '', '档案夹名称');
     if (name === null) return;
     if (!name) { toast('名称不能为空'); return; }
     folders.push({ id: uid(), name: name, order: folders.length, createdAt: Date.now() });
@@ -803,7 +1110,7 @@
       { label: '取消', value: 'cancel' }
     ]);
     if (r === 'rename') {
-      var name = await promptDialog('重命名档案夹', f.name);
+      var name = await promptDialog('重命名档案夹', f.name, '档案夹名称');
       if (name === null) return;
       if (!name) { toast('名称不能为空'); return; }
       f.name = name;
@@ -832,6 +1139,58 @@
     }
   }
 
+  /* ---------------- 资料卡 ---------------- */
+  function applyProfile() {
+    $('#profile-name').textContent = profile.name;
+    $('#profile-sign').textContent = profile.sign;
+    var img = $('#profile-avatar-img');
+    img.src = avatarData || './icons/avatar-placeholder.png';
+  }
+  function compressImage(file, max) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var im = new Image();
+        im.onload = function () {
+          try {
+            var side = Math.min(im.width, im.height);
+            var sx = (im.width - side) / 2, sy = (im.height - side) / 2;
+            var c = document.createElement('canvas');
+            c.width = c.height = max;
+            var ctx = c.getContext('2d');
+            ctx.drawImage(im, sx, sy, side, side, 0, 0, max, max);
+            resolve(c.toDataURL('image/jpeg', .82));
+          } catch (e) { reject(e); }
+        };
+        im.onerror = function () { reject(new Error('图片读取失败')); };
+        im.src = String(reader.result);
+      };
+      reader.onerror = function () { reject(new Error('文件读取失败')); };
+      reader.readAsDataURL(file);
+    });
+  }
+  async function pickAvatar(file) {
+    if (!file || !/^image\//.test(file.type)) { toast('请选择图片文件'); return; }
+    try {
+      var data = await compressImage(file, 256);
+      avatarData = data;
+      profile.hasAvatar = true;
+      saveProfile();
+      await idbPut('avatar', data);
+      applyProfile();
+      toast('头像已更换');
+    } catch (e) { toast('头像处理失败'); }
+  }
+  async function editProfileField(which) {
+    var isName = which === 'name';
+    var v = await promptDialog(isName ? '编辑昵称' : '编辑签名', isName ? profile.name : profile.sign,
+      isName ? '昵称' : '签名');
+    if (v === null) return;
+    profile[which] = v;
+    saveProfile();
+    applyProfile();
+  }
+
   /* ---------------- 字体管理面板 ---------------- */
   function renderFontPanel() {
     var box = $('#font-list');
@@ -843,33 +1202,26 @@
     sysMain.appendChild(el('span', 'font-row__url', '苹方 / 系统无衬线'));
     sysMain.addEventListener('click', function () { setActiveFont(null); });
     sys.appendChild(sysMain);
-    if (!fontState.activeId) {
-      var chk = el('span', 'font-row__check');
-      chk.appendChild(icon('i-check'));
-      sys.appendChild(chk);
-    }
+    if (!fontState.activeId) { var chk = el('span', 'font-row__check'); chk.appendChild(icon('i-check')); sys.appendChild(chk); }
     box.appendChild(sys);
-
     fontState.fonts.forEach(function (f) {
       var active = fontState.activeId === f.id;
       var row = el('div', 'font-row' + (active ? ' is-active' : ''));
       var main = el('button', 'font-row__main');
       main.type = 'button';
       main.appendChild(el('span', 'font-row__name', f.name));
-      main.appendChild(el('span', 'font-row__url', fontHost(f.url)));
+      main.appendChild(el('span', 'font-row__url', fontHost(f)));
       main.addEventListener('click', function () { setActiveFont(f.id); });
       row.appendChild(main);
-      if (active) {
-        var c = el('span', 'font-row__check');
-        c.appendChild(icon('i-check'));
-        row.appendChild(c);
+      if (active) { var c = el('span', 'font-row__check'); c.appendChild(icon('i-check')); row.appendChild(c); }
+      if (f.kind !== 'file') {
+        var edit = el('button', 'font-row__edit');
+        edit.type = 'button';
+        edit.setAttribute('aria-label', '编辑字体');
+        edit.appendChild(icon('i-pencil'));
+        edit.addEventListener('click', function () { addOrEditFont(f.id); });
+        row.appendChild(edit);
       }
-      var edit = el('button', 'font-row__edit');
-      edit.type = 'button';
-      edit.setAttribute('aria-label', '编辑字体');
-      edit.appendChild(icon('i-pencil'));
-      edit.addEventListener('click', function () { addOrEditFont(f.id); });
-      row.appendChild(edit);
       var del = el('button', 'font-row__del');
       del.type = 'button';
       del.setAttribute('aria-label', '删除字体');
@@ -888,7 +1240,7 @@
     renderFontPanel();
     refreshFonts().then(function (ok) {
       var f = activeFont();
-      toast(ok || !f ? '已切换为' + (f ? '「' + f.name + '」' : '系统默认') : '字体加载失败，请检查直链是否支持跨域');
+      toast(ok || !f ? '已切换为' + (f ? '「' + f.name + '」' : '系统默认') : '字体加载失败，请检查文件');
     });
   }
   async function addOrEditFont(id) {
@@ -900,14 +1252,12 @@
     if (!validFontName(name)) { toast('名称不能含引号、逗号或换行'); return; }
     if (!url) { toast('请填写字体直链'); return; }
     if (!fontUrlIsAllowed(url)) { toast('只支持 ' + (location.protocol === 'https:' ? 'HTTPS' : 'HTTP/HTTPS') + ' 字体文件直链'); return; }
-    if (fontState.fonts.some(function (f) { return f.name === name && f.id !== (id || ''); })) {
-      toast('已有同名字体'); return;
-    }
+    if (fontState.fonts.some(function (f) { return f.name === name && f.id !== (id || ''); })) { toast('已有同名字体'); return; }
     if (current) { current.name = name; current.url = url; }
     else {
-      var added = { id: uid(), name: name, url: url, createdAt: Date.now() };
+      var added = { id: uid(), name: name, url: url, kind: 'url', key: '', ext: '', createdAt: Date.now() };
       fontState.fonts.push(added);
-      fontState.activeId = added.id;   // 新增后直接启用，省一步
+      fontState.activeId = added.id;
     }
     saveFontState();
     updateFontCurrent();
@@ -915,6 +1265,35 @@
     refreshFonts().then(function (ok) {
       toast(ok || !activeFont() ? (current ? '已保存' : '已新增并启用「' + name + '」') : '已保存，但字体加载失败：请检查直链是否支持跨域');
     });
+  }
+  async function uploadFontFile(file) {
+    if (!file) return;
+    var ext = (file.name.match(/\.([a-z0-9]+)$/i) || [])[1];
+    ext = String(ext || '').toLowerCase();
+    if (['ttf', 'otf', 'woff', 'woff2'].indexOf(ext) < 0) { toast('只支持 ttf / otf / woff / woff2'); return; }
+    if (file.size > 20 * 1024 * 1024) { toast('字体文件不能超过 20MB'); return; }
+    var name = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
+    if (!validFontName(name)) { toast('文件名含不支持的字符'); return; }
+    if (fontState.fonts.some(function (f) { return f.name === name; })) { toast('已有同名字体'); return; }
+    try {
+      var data = await new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () { resolve(String(reader.result)); };
+        reader.onerror = function () { reject(new Error('读取失败')); };
+        reader.readAsDataURL(file);
+      });
+      var id = uid();
+      var key = 'font:' + id;
+      await idbPut(key, { data: data, ext: ext, name: name });
+      fontDataCache[id] = data;
+      fontState.fonts.push({ id: id, name: name, url: '', kind: 'file', key: key, ext: ext, createdAt: Date.now() });
+      fontState.activeId = id;
+      saveFontState();
+      updateFontCurrent();
+      renderFontPanel();
+      var ok = await refreshFonts();
+      toast(ok ? '已上传并启用「' + name + '」' : '已保存，但字体加载失败');
+    } catch (e) { toast('字体文件保存失败'); }
   }
   async function deleteFont(id) {
     var f = findFont(id);
@@ -926,6 +1305,8 @@
     if (r !== 'delete') return;
     fontState.fonts = fontState.fonts.filter(function (x) { return x.id !== id; });
     if (fontState.activeId === id) fontState.activeId = null;
+    delete fontDataCache[id];
+    if (f.kind === 'file') await idbDelete(f.key || ('font:' + id));
     saveFontState();
     updateFontCurrent();
     renderFontPanel();
@@ -933,37 +1314,130 @@
     toast('已删除字体');
   }
 
+  /* ---------------- 自定义 CSS 样式库 ---------------- */
+  function findPreset(id) {
+    for (var i = 0; i < fontState.presets.length; i++) if (fontState.presets[i].id === id) return fontState.presets[i];
+    return null;
+  }
+  function renderPresets() {
+    var box = $('#preset-list');
+    box.textContent = '';
+    if (!fontState.presets.length) {
+      box.appendChild(el('p', 'css-block__hint', '还没有保存的样式，点下面的按钮存一条。'));
+      return;
+    }
+    fontState.presets.forEach(function (p) {
+      var row = el('div', 'preset-row');
+      var main = el('button', 'preset-row__main');
+      main.type = 'button';
+      main.appendChild(el('span', '', p.name));
+      main.appendChild(el('span', 'preset-row__meta', p.desc || (p.css.split('\n').length + ' 行代码')));
+      main.addEventListener('click', function () { loadPreset(p.id); });
+      row.appendChild(main);
+      var edit = el('button', 'preset-row__btn');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', '重命名');
+      edit.appendChild(icon('i-pencil'));
+      edit.addEventListener('click', function () { renamePreset(p.id); });
+      row.appendChild(edit);
+      var del = el('button', 'preset-row__btn');
+      del.type = 'button';
+      del.setAttribute('aria-label', '删除');
+      del.appendChild(icon('i-trash'));
+      del.addEventListener('click', function () { deletePreset(p.id); });
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+  async function savePreset() {
+    var name = await promptDialog('保存新样式', '', '样式名称');
+    if (name === null) return;
+    if (!name) { toast('名称不能为空'); return; }
+    fontState.presets.push({ id: uid(), name: name.slice(0, 60), desc: '', css: fontState.css });
+    saveFontState();
+    renderPresets();
+    toast('已保存「' + name + '」');
+  }
+  async function loadPreset(id) {
+    var p = findPreset(id);
+    if (!p) return;
+    var ok = await confirmDialog('载入「' + p.name + '」？', '上方编辑器里的代码会被这份样式替换，随时可以再载入别的样式。', [
+      { label: '载入', value: 'load', solid: true },
+      { label: '取消', value: 'cancel' }
+    ]);
+    if (ok !== 'load') return;
+    setCss(p.css);
+    toast('已载入「' + p.name + '」');
+  }
+  async function renamePreset(id) {
+    var p = findPreset(id);
+    if (!p) return;
+    var name = await promptDialog('重命名样式', p.name, '样式名称');
+    if (name === null || !name) return;
+    p.name = name.slice(0, 60);
+    saveFontState();
+    renderPresets();
+  }
+  async function deletePreset(id) {
+    var p = findPreset(id);
+    if (!p) return;
+    var ok = await confirmDialog('删除「' + p.name + '」？', '只删除这条保存的样式，当前生效的代码不受影响。', [
+      { label: '删除', value: 'delete', solid: true },
+      { label: '取消', value: 'cancel' }
+    ]);
+    if (ok !== 'delete') return;
+    fontState.presets = fontState.presets.filter(function (x) { return x.id !== id; });
+    saveFontState();
+    renderPresets();
+    toast('已删除');
+  }
+
   /* ---------------- 导入 / 导出 ---------------- */
-  function exportPayload() {
-    return {
+  function exportPayload(files) {
+    var p = {
       app: 'fanwai-notes',
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
       count: notes.length,
-      folders: folders.map(function (f) {
-        return { id: f.id, name: f.name, order: f.order, createdAt: f.createdAt };
-      }),
+      folders: folders.map(function (f) { return { id: f.id, name: f.name, order: f.order, createdAt: f.createdAt }; }),
       notes: notes.map(function (n) {
-        return {
-          id: n.id, title: n.title, content: n.content,
-          createdAt: n.createdAt, updatedAt: n.updatedAt, order: n.order, folderId: n.folderId
-        };
+        return { id: n.id, title: n.title, content: n.content, createdAt: n.createdAt, updatedAt: n.updatedAt, order: n.order, folderId: n.folderId };
       }),
       font: {
         fonts: fontState.fonts.map(function (f) {
-          return { id: f.id, name: f.name, url: f.url, createdAt: f.createdAt };
+          return { id: f.id, name: f.name, url: f.url, kind: f.kind, key: f.key, ext: f.ext, createdAt: f.createdAt };
         }),
         activeId: fontState.activeId,
         scale: fontState.scale,
         titleColor: fontState.titleColor,
         bodyColor: fontState.bodyColor,
-        css: fontState.css
-      }
+        css: fontState.css,
+        presets: fontState.presets.map(function (x) { return { id: x.id, name: x.name, desc: x.desc, css: x.css }; }),
+        exportFiles: fontState.exportFiles
+      },
+      profile: { name: profile.name, sign: profile.sign, hasAvatar: !!avatarData }
     };
+    if (files) p.files = files;
+    return p;
   }
-  function exportFile() {
-    var text = JSON.stringify(exportPayload(), null, 2);
+  async function collectFiles(include) {
+    if (!include) return null;
+    var all = await idbAll();
+    var fonts = [];
+    fontState.fonts.forEach(function (f) {
+      if (f.kind !== 'file') return;
+      var v = all[f.key || ('font:' + f.id)];
+      if (v && v.data) fonts.push({ id: f.id, key: f.key, ext: f.ext, name: f.name, data: v.data });
+    });
+    var av = avatarData || (typeof all.avatar === 'string' ? all.avatar : (all.avatar && all.avatar.data) || '');
+    return { fonts: fonts, avatar: av };
+  }
+  async function buildExportText() {
+    return JSON.stringify(exportPayload(await collectFiles(fontState.exportFiles)), null, 2);
+  }
+  async function exportFile() {
     try {
+      var text = await buildExportText();
       var blob = new Blob([text], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -977,8 +1451,11 @@
     } catch (e) { toast('导出失败，请用「复制为 JSON 文本」'); }
   }
   async function exportCopy() {
-    var ok = await copyText(JSON.stringify(exportPayload(), null, 2));
-    toast(ok ? 'JSON 已复制，粘贴到备忘录或文件里保存' : '复制失败');
+    try {
+      var text = await buildExportText();
+      var ok = await copyText(text);
+      toast(ok ? 'JSON 已复制，粘贴到备忘录或文件里保存' : '复制失败');
+    } catch (e) { toast('导出失败'); }
   }
   function parseImport(text) {
     var data = JSON.parse(text);
@@ -999,7 +1476,12 @@
       fseen[item.id] = true;
       return item;
     });
-    return { notes: outNotes, folders: outFolders, font: (data && data.font && typeof data.font === 'object') ? normalizeFontState(data.font) : null };
+    return {
+      notes: outNotes, folders: outFolders,
+      font: (data && data.font && typeof data.font === 'object') ? normalizeFontState(data.font) : null,
+      profile: (data && data.profile && typeof data.profile === 'object') ? data.profile : null,
+      files: (data && data.files && typeof data.files === 'object') ? data.files : null
+    };
   }
   async function doImport(payload) {
     var items = payload.notes;
@@ -1007,7 +1489,7 @@
     var r = await confirmDialog(
       '导入 ' + items.length + ' 条',
       '当前有 ' + notes.length + ' 条' + (fs.length ? '、' + fs.length + ' 个档案夹' : '') +
-      '。合并会保留现有数据（相同 id 覆盖）；覆盖会清空现有数据。字体与字号设置会一并恢复。',
+      '。合并会保留现有数据（相同 id 覆盖）；覆盖会清空现有数据。外观、样式、资料卡会一并恢复。',
       [
         { label: '合并导入', value: 'merge', solid: true },
         { label: '清空后导入', value: 'replace' },
@@ -1015,10 +1497,8 @@
       ]
     );
     if (r === 'cancel' || r == null) return;
-    if (r === 'replace') {
-      notes = items;
-      folders = fs;
-    } else {
+    if (r === 'replace') { notes = items; folders = fs; }
+    else {
       var fmap = {};
       folders.forEach(function (f, i) { fmap[f.id] = i; });
       var maxFolderOrder = folders.reduce(function (m, f) { return Math.max(m, Number(f.order) || 0); }, -1);
@@ -1048,8 +1528,31 @@
       saveFontState();
       applyAppearance();
       updateFontCurrent();
-      refreshFonts();
+      renderPresets();
     }
+    if (payload.files) {
+      var jobs = [];
+      (Array.isArray(payload.files.fonts) ? payload.files.fonts : []).forEach(function (v) {
+        if (!v || !v.data) return;
+        fontDataCache[v.id] = v.data;
+        jobs.push(idbPut(v.key || ('font:' + v.id), { data: v.data, ext: v.ext, name: v.name }).catch(function () {}));
+      });
+      var av = payload.files.avatar;
+      if (typeof av === 'string' && av) {
+        avatarData = av;
+        profile.hasAvatar = true;
+        jobs.push(idbPut('avatar', av).catch(function () {}));
+      }
+      await Promise.all(jobs);
+    }
+    if (payload.profile) {
+      profile.name = typeof payload.profile.name === 'string' && payload.profile.name ? payload.profile.name.slice(0, 40) : profile.name;
+      profile.sign = typeof payload.profile.sign === 'string' ? payload.profile.sign.slice(0, 80) : profile.sign;
+      if (!avatarData) profile.hasAvatar = false;
+      saveProfile();
+    }
+    applyProfile();
+    refreshFonts();
     renderDrawer();
     renderFolderSelect($('#field-folder').value);
     renderList();
@@ -1057,7 +1560,7 @@
     toast('已导入 ' + items.length + ' 条');
   }
 
-  /* ---------------- 拖拽：备忘录顺序 ---------------- */
+  /* ---------------- 拖拽 ---------------- */
   var longPressTimer = null;
   var drag = null;
   function clearDropMarks(sel) {
@@ -1129,8 +1632,6 @@
     ul.addEventListener('pointercancel', finishNoteDrag);
     window.addEventListener('blur', finishNoteDrag);
   }
-
-  /* ---------------- 拖拽：档案夹顺序 ---------------- */
   var fLongPressTimer = null;
   var fDrag = null;
   function finishFolderDrag() {
@@ -1221,6 +1722,14 @@
       if (e.target.closest('.folder-row__main')) setView(row.dataset.id);
     });
     $('#crumb-back').addEventListener('click', function () { setView('all'); });
+    $('#btn-avatar').addEventListener('click', function () { $('#file-avatar').click(); });
+    $('#file-avatar').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) pickAvatar(f);
+    });
+    $('#profile-name').addEventListener('click', function () { editProfileField('name'); });
+    $('#profile-sign').addEventListener('click', function () { editProfileField('sign'); });
 
     $('#btn-add').addEventListener('click', function () { openEditor(null); });
     $('#btn-settings').addEventListener('click', function () { switchView('settings'); });
@@ -1236,7 +1745,7 @@
     });
     $('#sort-key').addEventListener('change', function (e) {
       pref.sortKey = e.target.value;
-      dragMode = false;   // 选中「自定义顺序」后默认是干净浏览态，点铅笔才进拖拽态
+      dragMode = false;
       persistCurrentPref();
       renderList();
     });
@@ -1253,13 +1762,11 @@
     });
 
     $('#btn-editor-back').addEventListener('click', function () { switchView('list'); renderList(); });
-    $('#btn-save').addEventListener('click', saveEditor);
+    $('#btn-save').addEventListener('click', function () { commitEditor(true); });
     $('#btn-delete').addEventListener('click', deleteCurrent);
-    $('#field-content').addEventListener('input', autoGrowContent);
-    $('#field-title').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') e.preventDefault();   // 标题只做视觉折行，不写入换行符
-    });
-    $('#field-title').addEventListener('input', autoGrowTitle);
+    $('#field-content').addEventListener('input', scheduleGrow);
+    $('#field-title').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    $('#field-title').addEventListener('input', scheduleGrow);
     $('#btn-folder-pick').addEventListener('click', async function () {
       var v = await pickFolderDialog($('#field-folder').value);
       if (v === null) return;
@@ -1273,6 +1780,12 @@
     $('#btn-font-close').addEventListener('click', closeFontPanel);
     $('#font-overlay').addEventListener('click', function (e) { if (e.target === $('#font-overlay')) closeFontPanel(); });
     $('#btn-font-add').addEventListener('click', function () { addOrEditFont(null); });
+    $('#btn-font-upload').addEventListener('click', function () { $('#file-font').click(); });
+    $('#file-font').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) uploadFontFile(f);
+    });
     $('#btn-font-smaller').addEventListener('click', function () { setFontScale(-SCALE_STEP); });
     $('#btn-font-larger').addEventListener('click', function () { setFontScale(SCALE_STEP); });
 
@@ -1305,7 +1818,12 @@
     });
     $('#btn-css-clear').addEventListener('click', function () { setCss(''); toast('已清空自定义 CSS'); });
     $('#btn-css-default').addEventListener('click', function () { setCss(DEFAULT_CSS); toast('已恢复默认美化代码'); });
+    $('#btn-preset-save').addEventListener('click', savePreset);
 
+    $('#export-files').addEventListener('change', function (e) {
+      fontState.exportFiles = !!e.target.checked;
+      saveFontState();
+    });
     $('#btn-export').addEventListener('click', exportFile);
     $('#btn-export-copy').addEventListener('click', exportCopy);
     $('#btn-import').addEventListener('click', function () { $('#file-import').click(); });
@@ -1333,10 +1851,20 @@
       else closeDrawer();
     });
 
+    // 返回 / 离开编辑页时自动保存
+    document.addEventListener('visibilitychange', function () { if (document.hidden) commitEditor(false); });
+    window.addEventListener('pagehide', function () { commitEditor(false); });
+    window.addEventListener('blur', function () { commitEditor(false); });
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewport);
+      window.visualViewport.addEventListener('scroll', syncViewport);
+    }
+    window.addEventListener('resize', syncViewport);
+
     bindNoteDrag();
     bindFolderDrag();
 
-    // Service Worker 只在安全上下文注册；file:// 与局域网 HTTP 下自动跳过
     if ('serviceWorker' in navigator &&
         (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       window.addEventListener('load', function () {
@@ -1347,17 +1875,18 @@
 
   /* ---------------- 启动 ---------------- */
   function init() {
-    try {
-      localStorage.setItem('memo.probe', '1');
-      localStorage.removeItem('memo.probe');
-    } catch (e) { storageOK = false; }
+    try { localStorage.setItem('memo.probe', '1'); localStorage.removeItem('memo.probe'); }
+    catch (e) { storageOK = false; }
     notes = loadNotes();
     folders = loadFolders();
     pref = loadPref();
     fontState = loadFontState();
+    profile = loadProfile();
     applyAppearance();
     updateFontCurrent();
-    refreshFonts();
+    renderPresets();
+    applyProfile();
+    syncViewport();
     ensureOrders();
     ensureFolderOrders();
     cleanupFolderRefs();
@@ -1370,6 +1899,12 @@
     renderList();
     renderDrawer();
     switchView('list');
+    // 本地文件在 IndexedDB 里，异步取回头像与当前字体
+    idbGet('avatar').then(function (v) {
+      var d = typeof v === 'string' ? v : (v && v.data);
+      if (d) { avatarData = d; profile.hasAvatar = true; applyProfile(); }
+    }).catch(function () {});
+    refreshFonts();
     if (!storageOK) toast('浏览器存储不可用，数据无法长期保存');
   }
 

@@ -7,7 +7,6 @@
 <meta name="description" content="Mnemora — 本地存储、可添加到主屏幕的备忘录">
 <meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light">
-<!-- iOS 添加到主屏幕 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -21,7 +20,6 @@
 </head>
 <body>
 
-<!-- 内联 SVG 图标集：全站零外部请求 -->
 <svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="M15.8 15.8 20.5 20.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15"/></symbol>
@@ -40,16 +38,14 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v10.5h-17z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 5-5 3.5 3.5 3-2.5 4 4"/></symbol>
 </svg>
 
-<div class="app-shell">
-  <!-- 顶栏：只在列表页出现 -->
+<div class="app-shell" id="app-shell">
+  <!-- 顶栏：不参与滚动，只在列表页出现 -->
   <header class="topbar" id="topbar">
     <div class="topbar__row">
-      <button class="brand" id="brand" type="button" aria-label="打开档案夹">
-        <svg class="icon brand__icon"><use href="#i-menu"/></svg>
-        <span>Mnemora</span>
-      </button>
+      <button class="brand" id="brand" type="button" aria-label="打开档案夹"><span>Mnemora</span></button>
       <div class="topbar__actions">
         <button class="icon-btn" id="btn-settings" type="button" aria-label="设置" title="设置">
           <svg class="icon"><use href="#i-settings"/></svg>
@@ -89,8 +85,23 @@
     </div>
   </header>
 
+  <!-- 子页导航条：与顶栏同级，同样不参与滚动 -->
+  <div class="subbar" id="subbar-editor" hidden>
+    <button class="icon-btn" id="btn-editor-back" type="button" aria-label="返回列表"><svg class="icon"><use href="#i-back"/></svg></button>
+    <span class="subbar__title" id="editor-title" hidden>详情</span>
+    <div class="subbar__actions">
+      <button class="icon-btn" id="btn-folder-pick" type="button" aria-label="切换档案夹" title="切换档案夹"><svg class="icon"><use href="#i-folder"/></svg></button>
+      <button class="icon-btn" id="btn-save" type="button" aria-label="保存" title="保存"><svg class="icon"><use href="#i-check"/></svg></button>
+      <button class="icon-btn" id="btn-delete" type="button" aria-label="删除" title="删除"><svg class="icon"><use href="#i-trash"/></svg></button>
+    </div>
+  </div>
+  <div class="subbar" id="subbar-settings" hidden>
+    <button class="icon-btn" id="btn-settings-back" type="button" aria-label="返回列表"><svg class="icon"><use href="#i-back"/></svg></button>
+    <span class="subbar__title">设置</span>
+  </div>
+
+  <!-- 唯一的滚动区：每个视图各自记住滚动位置 -->
   <main class="main" id="main">
-    <!-- 列表 -->
     <section class="view" id="view-list">
       <div class="crumb" id="crumb" hidden>
         <svg class="icon crumb__icon"><use href="#i-folder"/></svg>
@@ -106,17 +117,7 @@
       <p class="drag-hint" id="drag-hint" hidden>长按左侧把手拖动，可调整顺序</p>
     </section>
 
-    <!-- 点开即可编辑：无框表单 -->
     <section class="view" id="view-editor" hidden>
-      <div class="subbar">
-        <button class="icon-btn" id="btn-editor-back" type="button" aria-label="返回列表"><svg class="icon"><use href="#i-back"/></svg></button>
-        <span class="subbar__title" id="editor-title" hidden>详情</span>
-        <div class="subbar__actions">
-          <button class="icon-btn" id="btn-folder-pick" type="button" aria-label="切换档案夹" title="切换档案夹"><svg class="icon"><use href="#i-folder"/></svg></button>
-          <button class="icon-btn" id="btn-save" type="button" aria-label="保存" title="保存"><svg class="icon"><use href="#i-check"/></svg></button>
-          <button class="icon-btn" id="btn-delete" type="button" aria-label="删除" title="删除"><svg class="icon"><use href="#i-trash"/></svg></button>
-        </div>
-      </div>
       <div class="form">
         <textarea class="form__title" id="field-title" rows="1" placeholder="无标题" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="200" aria-label="标题"></textarea>
         <textarea class="form__content" id="field-content" placeholder="点击填写内容" spellcheck="false" aria-label="内容"></textarea>
@@ -124,12 +125,7 @@
       </div>
     </section>
 
-    <!-- 设置 -->
     <section class="view" id="view-settings" hidden>
-      <div class="subbar">
-        <button class="icon-btn" id="btn-settings-back" type="button" aria-label="返回列表"><svg class="icon"><use href="#i-back"/></svg></button>
-        <span class="subbar__title">设置</span>
-      </div>
       <div class="settings">
         <h3 class="settings__heading">外观</h3>
         <div class="setting-row">
@@ -158,6 +154,7 @@
             <input class="color-pick__hex" id="color-body-hex" type="text" value="#111111" maxlength="7" spellcheck="false" autocomplete="off" aria-label="正文颜色十六进制值">
           </div>
         </div>
+
         <div class="css-block">
           <button class="css-block__head" id="btn-css-toggle" type="button" aria-expanded="false">
             <span>自定义 CSS</span>
@@ -170,10 +167,24 @@
               <button class="btn" id="btn-css-default" type="button">恢复默认</button>
             </div>
             <p class="css-block__hint">修改即时生效，并随导出 JSON 一起备份。CSS 里的 url() 会发起外部请求，请只填自己写的代码。</p>
+
+            <div class="preset-block">
+              <div class="preset-block__head">已保存的样式</div>
+              <div class="preset-list" id="preset-list"></div>
+              <div class="preset-block__tools">
+                <button class="btn" id="btn-preset-save" type="button"><svg class="icon"><use href="#i-plus"/></svg>保存新条目</button>
+              </div>
+              <p class="css-block__hint">点条目名称载入到上方编辑器，保存新条目会把当前代码存成一条命名样式。</p>
+            </div>
           </div>
         </div>
+
         <h3 class="settings__heading settings__heading--gap">数据备份</h3>
         <p class="settings__desc">数据只保存在这台设备的浏览器里，不会上传。换设备、清缓存、或在 Safari 与主屏图标之间搬数据，都用这里的导入导出。</p>
+        <label class="setting-row setting-row--check">
+          <span class="setting-row__label">导出包含头像与字体文件</span>
+          <input type="checkbox" id="export-files" checked>
+        </label>
         <button class="btn btn--block" id="btn-export" type="button"><svg class="icon"><use href="#i-download"/></svg>导出 JSON 文件</button>
         <button class="btn btn--block" id="btn-export-copy" type="button"><svg class="icon"><use href="#i-copy"/></svg>复制为 JSON 文本</button>
         <button class="btn btn--block" id="btn-import" type="button"><svg class="icon"><use href="#i-upload"/></svg>导入 JSON 文件</button>
@@ -193,13 +204,20 @@
     </button>
   </div>
   <div class="drawer__list" id="folder-list"></div>
-  <p class="drawer__hint">长按把手拖动可调整档案夹顺序</p>
+  <div class="profile" id="profile">
+    <button class="profile__avatar" id="btn-avatar" type="button" aria-label="更换头像">
+      <img id="profile-avatar-img" src="./icons/avatar-placeholder.png" alt="头像">
+    </button>
+    <div class="profile__info">
+      <button class="profile__name" id="profile-name" type="button">@mnemora_01</button>
+      <button class="profile__sign" id="profile-sign" type="button">天氣好不好 你好不好</button>
+    </div>
+  </div>
+  <input type="file" id="file-avatar" accept="image/*" hidden>
 </aside>
 
-<!-- 提示条 -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<!-- 通用弹窗 -->
 <div class="overlay" id="overlay" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <h3 class="dialog__title" id="dialog-title"></h3>
@@ -211,7 +229,6 @@
   </div>
 </div>
 
-<!-- 字体管理面板 -->
 <div class="overlay" id="font-overlay" hidden>
   <div class="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="font-panel-title">
     <div class="dialog__head">
@@ -220,7 +237,9 @@
     </div>
     <div class="font-list" id="font-list"></div>
     <div class="font-panel__foot">
-      <button class="btn btn--block" id="btn-font-add" type="button"><svg class="icon"><use href="#i-plus"/></svg>新增字体</button>
+      <button class="btn btn--block" id="btn-font-add" type="button"><svg class="icon"><use href="#i-plus"/></svg>新增字体直链</button>
+      <button class="btn btn--block" id="btn-font-upload" type="button"><svg class="icon"><use href="#i-upload"/></svg>上传本地字体文件</button>
+      <input type="file" id="file-font" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
     </div>
   </div>
 </div>

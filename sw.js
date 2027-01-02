@@ -1,7 +1,7 @@
 /* Mnemora — 离线缓存
    仅在 HTTPS / localhost 下由 app.js 注册；file:// 与局域网 HTTP 下不会出现。
    修改 index.html / app.css / app.js 后，请把下面的 CACHE 版本号 +1，否则旧缓存不会更新。 */
-var CACHE = 'memo-v5';
+var CACHE = 'memo-v6';
 var ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,8 @@ var ASSETS = [
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/favicon.png'
+  './icons/favicon.png',
+  './icons/avatar-placeholder.png'
 ];
 
 self.addEventListener('install', function (e) {
